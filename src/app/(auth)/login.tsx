@@ -30,7 +30,7 @@ export default function LoginScreen() {
 
     try {
       await login(email.trim(), password);
-      router.replace("/(tabs)/index");
+      router.replace("/index");
     } catch (err) {
       console.log("Login failed:", err);
     }
