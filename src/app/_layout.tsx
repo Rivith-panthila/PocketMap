@@ -1,35 +1,70 @@
 import {
-  DarkTheme,
-  DefaultTheme,
-  ThemeProvider as RouterThemeProvider,
+  Stack,
+  useRouter,
+  useSegments
 } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-
-import { AuthProvider } from "@/context/AuthContext";
-import { ThemeProvider, useAppTheme } from "@/context/ThemeContext";
+import { useEffect } from "react";
+import { ActivityIndicator, View } from "react-native";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
-import AppTabs from "@/components/app-tabs";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { ThemeProvider, useAppTheme } from "@/context/ThemeContext";
 
 SplashScreen.preventAutoHideAsync();
 
 function AppContent() {
   const { isDark } = useAppTheme();
+  const { user, loading } = useAuth();
+
+  const router = useRouter();
+  const segments = useSegments();
+
+  useEffect(() => {
+    if (loading) return;
+
+    const inAuthGroup = (segments as string[])[0] === "(auth)";
+    const inTabsGroup = (segments as string[])[0] === "(tabs)";
+
+    if (!user && inTabsGroup) {
+      router.replace("/(auth)/login" as any);
+    } else if (user && inAuthGroup) {
+      router.replace("/(tabs)" as any);
+    }
+  }, [user, loading, segments]);
+
+  if (loading) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          alignItems: "center",
+          backgroundColor: isDark ? "#101B2D" : "#F5F8FA",
+        }}
+      >
+        <ActivityIndicator size="large" color="#16A36A" />
+      </View>
+    );
+  }
 
   return (
-    <AuthProvider>
-      <RouterThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
-        <AnimatedSplashOverlay />
-        <AppTabs />
-      </RouterThemeProvider>
-    </AuthProvider>
+    <>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(tabs)" />
+      </Stack>
+      <AnimatedSplashOverlay />
+    </>
   );
 }
 
-export default function TabLayout() {
+export default function RootLayout() {
   return (
     <ThemeProvider>
-      <AppContent />
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
     </ThemeProvider>
   );
 }
