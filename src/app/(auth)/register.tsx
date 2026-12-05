@@ -41,12 +41,11 @@ export default function RegisterScreen() {
       return;
     }
 
-    try {
-      await register(email.trim(), password);
-      router.replace("/(tabs)/index");
-    } catch (err) {
-      console.log("Registration error:", err);
-    }
+   try {
+  await register(email.trim(), password);
+} catch (err) {
+  console.log("Registration error:", err);
+}
   };
 
   return (
