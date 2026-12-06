@@ -1,50 +1,74 @@
+import { db } from "@/constants/firebase";
+import { useAuth } from "@/context/AuthContext";
 import { useAppTheme } from "@/context/ThemeContext";
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  addDoc,
+  collection,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+} from "firebase/firestore";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const initialTransactions = [
-  {
-    id: "1",
-    icon: "🍔",
-    name: "Food & Drinks",
-    category: "Food",
-    date: "Today",
-    amount: 1500,
-    type: "expense",
-  },
-  {
-    id: "2",
-    icon: "💰",
-    name: "Monthly Salary",
-    category: "Salary",
-    date: "Today",
-    amount: 85000,
-    type: "income",
-  },
-  {
-    id: "3",
-    icon: "🚕",
-    name: "Transport",
-    category: "Travel",
-    date: "Yesterday",
-    amount: 800,
-    type: "expense",
-  },
-  {
-    id: "4",
-    icon: "🛍️",
-    name: "Shopping",
-    category: "Shopping",
-    date: "Yesterday",
-    amount: 3500,
-    type: "expense",
-  },
+type Transaction = {
+  id: string;
+  title: string;
+  amount: number;
+  type: "income" | "expense";
+  category: string;
+  date: string;
+};
+
+const categories = [
+  "Food",
+  "Transport",
+  "Shopping",
+  "Salary",
+  "Bills",
+  "Health",
+  "Education",
+  "Other",
 ];
 
+const today = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const formatAmount = (amount: number) =>
+  `Rs. ${amount.toLocaleString("en-US")}`;
+
 export default function TransactionsScreen() {
-  const [filter, setFilter] = useState("All");
   const { isDark } = useAppTheme();
+  const { user } = useAuth();
+
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [filter, setFilter] = useState("All");
+  const [period, setPeriod] = useState<"Daily" | "Monthly">("Daily");
+  const [loading, setLoading] = useState(true);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [title, setTitle] = useState("");
+  const [amount, setAmount] = useState("");
+  const [type, setType] = useState<"income" | "expense">("expense");
+  const [category, setCategory] = useState("Food");
 
   const colors = isDark
     ? {
@@ -57,6 +81,7 @@ export default function TransactionsScreen() {
         red: "#FF7373",
         iconBg: "#243D4D",
         activeBg: "#27C989",
+        input: "#24364C",
       }
     : {
         background: "#F5F8FA",
@@ -68,12 +93,113 @@ export default function TransactionsScreen() {
         red: "#E45D68",
         iconBg: "#F0F7F3",
         activeBg: "#16A36A",
+        input: "#F5F8FA",
       };
 
-  const filtered = initialTransactions.filter((item) => {
-    if (filter === "All") return true;
-    return item.type === filter.toLowerCase();
-  });
+  useEffect(() => {
+    if (!user) {
+      setTransactions([]);
+      setLoading(false);
+      return;
+    }
+
+    const transactionsRef = collection(db, "users", user.uid, "transactions");
+
+    const transactionsQuery = query(transactionsRef, orderBy("date", "desc"));
+
+    const unsubscribe = onSnapshot(
+      transactionsQuery,
+      (snapshot) => {
+        const items = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...(doc.data() as Omit<Transaction, "id">),
+        }));
+
+        setTransactions(items);
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Transactions loading error:", error);
+        Alert.alert("Error", "Could not load transactions.");
+        setLoading(false);
+      },
+    );
+
+    return unsubscribe;
+  }, [user]);
+
+  const selectedTransactions = useMemo(() => {
+    const currentDate = today();
+    const currentMonth = currentDate.slice(0, 7);
+
+    return transactions.filter((item) => {
+      const matchesPeriod =
+        period === "Daily"
+          ? item.date === currentDate
+          : item.date?.startsWith(currentMonth);
+
+      const matchesFilter =
+        filter === "All" || item.type === filter.toLowerCase();
+
+      return matchesPeriod && matchesFilter;
+    });
+  }, [transactions, period, filter]);
+
+  const totalIncome = selectedTransactions
+    .filter((item) => item.type === "income")
+    .reduce((total, item) => total + item.amount, 0);
+
+  const totalExpenses = selectedTransactions
+    .filter((item) => item.type === "expense")
+    .reduce((total, item) => total + item.amount, 0);
+
+  const saveTransaction = async () => {
+    const parsedAmount = Number(amount);
+
+    if (!title.trim()) {
+      Alert.alert("Missing details", "Please enter a transaction title.");
+      return;
+    }
+
+    if (!amount.trim() || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      Alert.alert("Invalid amount", "Please enter a valid amount.");
+      return;
+    }
+
+    if (!user) {
+      Alert.alert("Not logged in", "Please log in first.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      await addDoc(collection(db, "users", user.uid, "transactions"), {
+        title: title.trim(),
+        amount: parsedAmount,
+        type,
+        category,
+        date: today(),
+        createdAt: serverTimestamp(),
+      });
+
+      setTitle("");
+      setAmount("");
+      setType("expense");
+      setCategory("Food");
+      setModalVisible(false);
+    } catch (error) {
+      console.error("Transaction save error:", error);
+      Alert.alert("Error", "Could not save the transaction.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const closeModal = () => {
+    if (saving) return;
+    setModalVisible(false);
+  };
 
   return (
     <SafeAreaView
@@ -90,6 +216,33 @@ export default function TransactionsScreen() {
           Your income and expenses in one place.
         </Text>
 
+        <View style={styles.periodRow}>
+          {(["Daily", "Monthly"] as const).map((item) => (
+            <Pressable
+              key={item}
+              onPress={() => setPeriod(item)}
+              style={[
+                styles.periodButton,
+                {
+                  backgroundColor:
+                    period === item ? colors.activeBg : colors.card,
+                  borderColor:
+                    period === item ? colors.activeBg : colors.border,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  color: period === item ? "#FFFFFF" : colors.muted,
+                  fontWeight: "700",
+                }}
+              >
+                {item}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
         <View style={styles.summaryRow}>
           <View
             style={[
@@ -101,7 +254,7 @@ export default function TransactionsScreen() {
               TOTAL INCOME
             </Text>
             <Text style={[styles.summaryAmount, { color: colors.green }]}>
-              Rs. 85,000
+              {formatAmount(totalIncome)}
             </Text>
           </View>
 
@@ -115,10 +268,17 @@ export default function TransactionsScreen() {
               TOTAL EXPENSES
             </Text>
             <Text style={[styles.summaryAmount, { color: colors.red }]}>
-              Rs. 5,800
+              {formatAmount(totalExpenses)}
             </Text>
           </View>
         </View>
+
+        <Pressable
+          onPress={() => setModalVisible(true)}
+          style={[styles.addButton, { backgroundColor: colors.activeBg }]}
+        >
+          <Text style={styles.addButtonText}>+ Add Transaction</Text>
+        </Pressable>
 
         <View style={styles.filters}>
           {["All", "Income", "Expense"].map((item) => (
@@ -138,9 +298,7 @@ export default function TransactionsScreen() {
               <Text
                 style={[
                   styles.filterText,
-                  {
-                    color: filter === item ? "#FFFFFF" : colors.muted,
-                  },
+                  { color: filter === item ? "#FFFFFF" : colors.muted },
                 ]}
               >
                 {item}
@@ -150,48 +308,199 @@ export default function TransactionsScreen() {
         </View>
 
         <Text style={[styles.sectionTitle, { color: colors.text }]}>
-          Recent Activity
+          {period === "Daily" ? "Today's Activity" : "This Month's Activity"}
         </Text>
 
-        {filtered.map((item) => (
-          <View
-            key={item.id}
-            style={[
-              styles.transaction,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <View style={[styles.iconBox, { backgroundColor: colors.iconBg }]}>
-              <Text style={styles.icon}>{item.icon}</Text>
-            </View>
+        {loading ? (
+          <ActivityIndicator
+            size="large"
+            color={colors.green}
+            style={{ marginTop: 25 }}
+          />
+        ) : (
+          <>
+            {selectedTransactions.map((item) => (
+              <View
+                key={item.id}
+                style={[
+                  styles.transaction,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[styles.iconBox, { backgroundColor: colors.iconBg }]}
+                >
+                  <Text style={styles.icon}>
+                    {item.type === "income" ? "💰" : "💸"}
+                  </Text>
+                </View>
 
-            <View style={styles.details}>
-              <Text style={[styles.name, { color: colors.text }]}>
-                {item.name}
+                <View style={styles.details}>
+                  <Text style={[styles.name, { color: colors.text }]}>
+                    {item.title}
+                  </Text>
+                  <Text style={[styles.meta, { color: colors.muted }]}>
+                    {item.category} · {item.date}
+                  </Text>
+                </View>
+
+                <Text
+                  style={[
+                    styles.amount,
+                    {
+                      color: item.type === "income" ? colors.green : colors.red,
+                    },
+                  ]}
+                >
+                  {item.type === "income" ? "+" : "-"}{" "}
+                  {formatAmount(item.amount)}
+                </Text>
+              </View>
+            ))}
+
+            {selectedTransactions.length === 0 && (
+              <Text style={[styles.empty, { color: colors.muted }]}>
+                No transactions found for this period.
               </Text>
-              <Text style={[styles.meta, { color: colors.muted }]}>
-                {item.category} · {item.date}
-              </Text>
-            </View>
-
-            <Text
-              style={[
-                styles.amount,
-                { color: item.type === "income" ? colors.green : colors.red },
-              ]}
-            >
-              {item.type === "income" ? "+" : "-"} Rs.{" "}
-              {item.amount.toLocaleString("en-US")}
-            </Text>
-          </View>
-        ))}
-
-        {filtered.length === 0 && (
-          <Text style={[styles.empty, { color: colors.muted }]}>
-            No transactions found.
-          </Text>
+            )}
+          </>
         )}
       </ScrollView>
+
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={closeModal}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              Add Transaction
+            </Text>
+
+            <Text style={[styles.inputLabel, { color: colors.muted }]}>
+              Transaction title
+            </Text>
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              placeholder="e.g. Grocery shopping"
+              placeholderTextColor={colors.muted}
+              style={[
+                styles.input,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.input,
+                  borderColor: colors.border,
+                },
+              ]}
+            />
+
+            <Text style={[styles.inputLabel, { color: colors.muted }]}>
+              Amount (Rs.)
+            </Text>
+            <TextInput
+              value={amount}
+              onChangeText={setAmount}
+              placeholder="Enter amount"
+              placeholderTextColor={colors.muted}
+              keyboardType="decimal-pad"
+              style={[
+                styles.input,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.input,
+                  borderColor: colors.border,
+                },
+              ]}
+            />
+
+            <Text style={[styles.inputLabel, { color: colors.muted }]}>
+              Transaction type
+            </Text>
+            <View style={styles.choiceRow}>
+              {(["income", "expense"] as const).map((item) => (
+                <Pressable
+                  key={item}
+                  onPress={() => setType(item)}
+                  style={[
+                    styles.choiceButton,
+                    {
+                      backgroundColor:
+                        type === item
+                          ? item === "income"
+                            ? colors.green
+                            : colors.red
+                          : colors.input,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: type === item ? "#FFFFFF" : colors.text,
+                      fontWeight: "700",
+                    }}
+                  >
+                    {item === "income" ? "Income" : "Expense"}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Text style={[styles.inputLabel, { color: colors.muted }]}>
+              Category
+            </Text>
+            <View style={styles.categoryList}>
+              {categories.map((item) => (
+                <Pressable
+                  key={item}
+                  onPress={() => setCategory(item)}
+                  style={[
+                    styles.categoryButton,
+                    {
+                      backgroundColor:
+                        category === item ? colors.activeBg : colors.input,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: category === item ? "#FFFFFF" : colors.text,
+                      fontWeight: "600",
+                    }}
+                  >
+                    {item}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Pressable
+              disabled={saving}
+              onPress={saveTransaction}
+              style={[styles.saveButton, { backgroundColor: colors.activeBg }]}
+            >
+              {saving ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.saveButtonText}>Save Transaction</Text>
+              )}
+            </Pressable>
+
+            <Pressable onPress={closeModal} disabled={saving}>
+              <Text style={[styles.cancelText, { color: colors.muted }]}>
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -214,6 +523,14 @@ const styles = StyleSheet.create({
     marginTop: 7,
     marginBottom: 22,
   },
+  periodRow: { flexDirection: "row", gap: 10, marginBottom: 16 },
+  periodButton: {
+    flex: 1,
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
   summaryRow: { flexDirection: "row", gap: 12 },
   summaryCard: {
     flex: 1,
@@ -223,6 +540,13 @@ const styles = StyleSheet.create({
   },
   label: { fontSize: 10, fontWeight: "700" },
   summaryAmount: { fontSize: 16, fontWeight: "800", marginTop: 9 },
+  addButton: {
+    padding: 15,
+    borderRadius: 16,
+    alignItems: "center",
+    marginTop: 20,
+  },
+  addButtonText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
   filters: {
     flexDirection: "row",
     gap: 10,
@@ -262,4 +586,63 @@ const styles = StyleSheet.create({
   meta: { fontSize: 11, marginTop: 5 },
   amount: { fontSize: 12, fontWeight: "800" },
   empty: { textAlign: "center", padding: 30 },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "center",
+    padding: 20,
+  },
+  modalContent: {
+    borderRadius: 24,
+    padding: 22,
+    maxHeight: "90%",
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    marginBottom: 18,
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    marginBottom: 7,
+    marginTop: 10,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 13,
+    fontSize: 14,
+  },
+  choiceRow: { flexDirection: "row", gap: 10 },
+  choiceButton: {
+    flex: 1,
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  categoryList: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  categoryButton: {
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  saveButton: {
+    padding: 15,
+    borderRadius: 14,
+    alignItems: "center",
+    marginTop: 22,
+  },
+  saveButtonText: { color: "#FFFFFF", fontWeight: "800" },
+  cancelText: {
+    textAlign: "center",
+    fontWeight: "700",
+    padding: 14,
+  },
 });
