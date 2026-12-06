@@ -1,5 +1,12 @@
+import { db } from "@/constants/firebase";
+import { useAuth } from "@/context/AuthContext";
 import { useAppTheme } from "@/context/ThemeContext";
+import { useRouter } from "expo-router";
+import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
+import { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StatusBar,
@@ -9,8 +16,58 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+type Transaction = {
+  id: string;
+  title: string;
+  amount: number;
+  type: "income" | "expense";
+  category: string;
+  date: string;
+};
+
+const formatAmount = (amount: number) =>
+  `Rs. ${amount.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+const formatDate = (dateString: string) => {
+  const [year, month, day] = dateString.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  const today = new Date();
+
+  if (
+    date.getFullYear() === today.getFullYear() &&
+    date.getMonth() === today.getMonth() &&
+    date.getDate() === today.getDate()
+  ) {
+    return "Today";
+  }
+
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+
+  if (
+    date.getFullYear() === yesterday.getFullYear() &&
+    date.getMonth() === yesterday.getMonth() &&
+    date.getDate() === yesterday.getDate()
+  ) {
+    return "Yesterday";
+  }
+
+  return date.toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+  });
+};
+
 export default function HomeScreen() {
   const { isDark: darkMode, toggleTheme } = useAppTheme();
+  const { user } = useAuth();
+  const router = useRouter();
+
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const colors = darkMode
     ? {
@@ -32,29 +89,59 @@ export default function HomeScreen() {
         red: "#E45D68",
       };
 
-  const transactions = [
-    {
-      icon: "🍔",
-      name: "Food & Drinks",
-      date: "Today, 10:30 AM",
-      amount: "- Rs. 1,500",
-      income: false,
-    },
-    {
-      icon: "💰",
-      name: "Monthly Salary",
-      date: "Today, 9:00 AM",
-      amount: "+ Rs. 85,000",
-      income: true,
-    },
-    {
-      icon: "🚕",
-      name: "Transport",
-      date: "Yesterday",
-      amount: "- Rs. 800",
-      income: false,
-    },
-  ];
+  useEffect(() => {
+    if (!user) {
+      setTransactions([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+
+    const transactionsRef = collection(db, "users", user.uid, "transactions");
+
+    const transactionsQuery = query(transactionsRef, orderBy("date", "desc"));
+
+    const unsubscribe = onSnapshot(
+      transactionsQuery,
+      (snapshot) => {
+        const items = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...(doc.data() as Omit<Transaction, "id">),
+        }));
+
+        setTransactions(items);
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Dashboard transactions error:", error);
+        Alert.alert("Error", "Could not load dashboard transactions.");
+        setLoading(false);
+      },
+    );
+
+    return unsubscribe;
+  }, [user]);
+
+  const { totalIncome, totalExpenses, balance, recentTransactions } =
+    useMemo(() => {
+      const income = transactions
+        .filter((item) => item.type === "income")
+        .reduce((total, item) => total + item.amount, 0);
+
+      const expenses = transactions
+        .filter((item) => item.type === "expense")
+        .reduce((total, item) => total + item.amount, 0);
+
+      return {
+        totalIncome: income,
+        totalExpenses: expenses,
+        balance: income - expenses,
+        recentTransactions: [...transactions]
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .slice(0, 3),
+      };
+    }, [transactions]);
 
   return (
     <SafeAreaView
@@ -97,16 +184,28 @@ export default function HomeScreen() {
             TOTAL BALANCE
           </Text>
 
-          <Text style={[styles.balance, { color: colors.text }]}>
-            Rs. 125,450.00
-          </Text>
+          {loading ? (
+            <ActivityIndicator
+              color={colors.green}
+              style={{ alignSelf: "flex-start", marginTop: 18 }}
+            />
+          ) : (
+            <Text
+              style={[
+                styles.balance,
+                { color: balance < 0 ? colors.red : colors.text },
+              ]}
+            >
+              {formatAmount(balance)}
+            </Text>
+          )}
 
           <View style={styles.balanceFooter}>
             <Text style={[styles.cardLabel, { color: colors.muted }]}>
               Your available balance
             </Text>
             <Text style={{ color: colors.green, fontWeight: "700" }}>
-              ↗ +12.5%
+              {transactions.length} transactions
             </Text>
           </View>
         </View>
@@ -120,10 +219,10 @@ export default function HomeScreen() {
           >
             <Text style={styles.summaryIcon}>↙️</Text>
             <Text style={[styles.cardLabel, { color: colors.muted }]}>
-              INCOME
+              TOTAL INCOME
             </Text>
             <Text style={[styles.summaryAmount, { color: colors.green }]}>
-              Rs. 85,000
+              {loading ? "Loading..." : formatAmount(totalIncome)}
             </Text>
           </View>
 
@@ -135,10 +234,10 @@ export default function HomeScreen() {
           >
             <Text style={styles.summaryIcon}>↗️</Text>
             <Text style={[styles.cardLabel, { color: colors.muted }]}>
-              EXPENSES
+              TOTAL EXPENSES
             </Text>
             <Text style={[styles.summaryAmount, { color: colors.red }]}>
-              Rs. 24,550
+              {loading ? "Loading..." : formatAmount(totalExpenses)}
             </Text>
           </View>
         </View>
@@ -147,47 +246,73 @@ export default function HomeScreen() {
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
             Recent Transactions
           </Text>
-          <Text style={{ color: colors.green, fontWeight: "700" }}>
-            See all
-          </Text>
+          <Pressable onPress={() => router.navigate("/(tabs)/transactions")}>
+            <Text style={{ color: colors.green, fontWeight: "700" }}>
+              See all
+            </Text>
+          </Pressable>
         </View>
 
-        {transactions.map((item, index) => (
-          <View
-            key={index}
-            style={[
-              styles.transaction,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <View
-              style={[
-                styles.transactionIcon,
-                { backgroundColor: colors.background },
-              ]}
-            >
-              <Text style={{ fontSize: 22 }}>{item.icon}</Text>
-            </View>
+        {loading ? (
+          <ActivityIndicator
+            size="large"
+            color={colors.green}
+            style={{ marginTop: 20 }}
+          />
+        ) : (
+          <>
+            {recentTransactions.map((item) => (
+              <View
+                key={item.id}
+                style={[
+                  styles.transaction,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.transactionIcon,
+                    { backgroundColor: colors.background },
+                  ]}
+                >
+                  <Text style={{ fontSize: 22 }}>
+                    {item.type === "income" ? "💰" : "💸"}
+                  </Text>
+                </View>
 
-            <View style={styles.transactionInfo}>
-              <Text style={[styles.transactionName, { color: colors.text }]}>
-                {item.name}
-              </Text>
-              <Text style={[styles.cardLabel, { color: colors.muted }]}>
-                {item.date}
-              </Text>
-            </View>
+                <View style={styles.transactionInfo}>
+                  <Text
+                    style={[styles.transactionName, { color: colors.text }]}
+                  >
+                    {item.title}
+                  </Text>
+                  <Text style={[styles.cardLabel, { color: colors.muted }]}>
+                    {item.category} · {formatDate(item.date)}
+                  </Text>
+                </View>
 
-            <Text
-              style={{
-                color: item.income ? colors.green : colors.red,
-                fontWeight: "700",
-              }}
-            >
-              {item.amount}
-            </Text>
-          </View>
-        ))}
+                <Text
+                  style={{
+                    color: item.type === "income" ? colors.green : colors.red,
+                    fontWeight: "700",
+                  }}
+                >
+                  {item.type === "income" ? "+" : "-"}{" "}
+                  {formatAmount(item.amount)}
+                </Text>
+              </View>
+            ))}
+
+            {recentTransactions.length === 0 && (
+              <Text style={[styles.emptyText, { color: colors.muted }]}>
+                No transactions yet. Add your first transaction!
+              </Text>
+            )}
+          </>
+        )}
 
         <View
           style={[
@@ -284,5 +409,10 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     marginTop: 12,
+  },
+  emptyText: {
+    textAlign: "center",
+    padding: 25,
+    fontSize: 13,
   },
 });
