@@ -1,5 +1,6 @@
 import { db } from "@/constants/firebase";
 import { useAuth } from "@/context/AuthContext";
+import { useCurrency } from "@/context/CurrencyContext";
 import { useAppTheme } from "@/context/ThemeContext";
 import { useRouter } from "expo-router";
 import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
@@ -24,12 +25,6 @@ type Transaction = {
   category: string;
   date: string;
 };
-
-const formatAmount = (amount: number) =>
-  `Rs. ${amount.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 
 const formatDate = (dateString: string) => {
   const [year, month, day] = dateString.split("-").map(Number);
@@ -64,6 +59,7 @@ const formatDate = (dateString: string) => {
 export default function HomeScreen() {
   const { isDark: darkMode, toggleTheme } = useAppTheme();
   const { user } = useAuth();
+  const { formatCurrency } = useCurrency();
   const router = useRouter();
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -196,7 +192,7 @@ export default function HomeScreen() {
                 { color: balance < 0 ? colors.red : colors.text },
               ]}
             >
-              {formatAmount(balance)}
+              {formatCurrency(balance)}
             </Text>
           )}
 
@@ -222,7 +218,7 @@ export default function HomeScreen() {
               TOTAL INCOME
             </Text>
             <Text style={[styles.summaryAmount, { color: colors.green }]}>
-              {loading ? "Loading..." : formatAmount(totalIncome)}
+              {loading ? "Loading..." : formatCurrency(totalIncome)}
             </Text>
           </View>
 
@@ -237,7 +233,7 @@ export default function HomeScreen() {
               TOTAL EXPENSES
             </Text>
             <Text style={[styles.summaryAmount, { color: colors.red }]}>
-              {loading ? "Loading..." : formatAmount(totalExpenses)}
+              {loading ? "Loading..." : formatCurrency(totalExpenses)}
             </Text>
           </View>
         </View>
@@ -301,7 +297,7 @@ export default function HomeScreen() {
                   }}
                 >
                   {item.type === "income" ? "+" : "-"}{" "}
-                  {formatAmount(item.amount)}
+                  {formatCurrency(item.amount)}
                 </Text>
               </View>
             ))}

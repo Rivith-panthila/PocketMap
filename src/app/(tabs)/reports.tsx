@@ -1,6 +1,6 @@
-
 import { db } from "@/constants/firebase";
 import { useAuth } from "@/context/AuthContext";
+import { useCurrency } from "@/context/CurrencyContext";
 import { useAppTheme } from "@/context/ThemeContext";
 import { collection, onSnapshot } from "firebase/firestore";
 import { useEffect, useMemo, useState } from "react";
@@ -36,12 +36,10 @@ const categoryDetails: Record<
   Salary: { name: "Salary", icon: "💰", color: "#16A36A" },
 };
 
-const formatAmount = (amount: number) =>
-  `Rs. ${amount.toLocaleString("en-US")}`;
-
 export default function ReportsScreen() {
   const { isDark } = useAppTheme();
   const { user } = useAuth();
+  const { formatCurrency } = useCurrency();
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -87,12 +85,7 @@ export default function ReportsScreen() {
     setLoading(true);
     setLoadError(false);
 
-    const transactionsRef = collection(
-      db,
-      "users",
-      user.uid,
-      "transactions",
-    );
+    const transactionsRef = collection(db, "users", user.uid, "transactions");
 
     const unsubscribe = onSnapshot(
       transactionsRef,
@@ -121,9 +114,7 @@ export default function ReportsScreen() {
     const month = String(now.getMonth() + 1).padStart(2, "0");
     const currentMonth = `${year}-${month}`;
 
-    return transactions.filter((item) =>
-      item.date?.startsWith(currentMonth),
-    );
+    return transactions.filter((item) => item.date?.startsWith(currentMonth));
   }, [transactions]);
 
   const expenses = monthlyTransactions.filter(
@@ -140,21 +131,18 @@ export default function ReportsScreen() {
 
     expenses.forEach((item) => {
       const category = item.category || "Other";
-      totals[category] =
-        (totals[category] || 0) + (Number(item.amount) || 0);
+      totals[category] = (totals[category] || 0) + (Number(item.amount) || 0);
     });
 
     return Object.entries(totals)
       .map(([category, amount]) => ({
         category,
         amount,
-        ...(
-          categoryDetails[category] || {
-            name: category,
-            icon: "📦",
-            color: "#8295A8",
-          }
-        ),
+        ...(categoryDetails[category] || {
+          name: category,
+          icon: "📦",
+          color: "#8295A8",
+        }),
       }))
       .sort((a, b) => b.amount - a.amount);
   }, [expenses]);
@@ -163,36 +151,26 @@ export default function ReportsScreen() {
 
   return (
     <SafeAreaView
-      style={[
-        styles.safeArea,
-        { backgroundColor: colors.background },
-      ]}
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
     >
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={[styles.subtitle, { color: colors.green }]}>
           YOUR FINANCIAL OVERVIEW
         </Text>
 
-        <Text style={[styles.title, { color: colors.text }]}>
-          Reports
-        </Text>
+        <Text style={[styles.title, { color: colors.text }]}>Reports</Text>
 
         <Text style={[styles.description, { color: colors.muted }]}>
           Understand where your money goes.
         </Text>
 
-        <View
-          style={[
-            styles.totalCard,
-            { backgroundColor: colors.mainCard },
-          ]}
-        >
+        <View style={[styles.totalCard, { backgroundColor: colors.mainCard }]}>
           <Text style={[styles.totalLabel, { color: colors.cardLabel }]}>
             TOTAL EXPENSES
           </Text>
 
           <Text style={styles.totalAmount}>
-            {formatAmount(totalExpenses)}
+            {formatCurrency(totalExpenses)}
           </Text>
 
           <Text style={[styles.totalNote, { color: colors.cardLabel }]}>
@@ -216,15 +194,13 @@ export default function ReportsScreen() {
           </Text>
         ) : categoryTotals.length === 0 ? (
           <Text style={[styles.emptyText, { color: colors.muted }]}>
-            No expenses found for this month. Add an expense in
-            Transactions to see your report.
+            No expenses found for this month. Add an expense in Transactions to
+            see your report.
           </Text>
         ) : (
           categoryTotals.map((item) => {
             const percentage =
-              totalExpenses > 0
-                ? (item.amount / totalExpenses) * 100
-                : 0;
+              totalExpenses > 0 ? (item.amount / totalExpenses) * 100 : 0;
 
             return (
               <View
@@ -241,27 +217,17 @@ export default function ReportsScreen() {
                   <View style={styles.categoryInfo}>
                     <Text style={styles.icon}>{item.icon}</Text>
 
-                    <Text
-                      style={[
-                        styles.categoryName,
-                        { color: colors.text },
-                      ]}
-                    >
+                    <Text style={[styles.categoryName, { color: colors.text }]}>
                       {item.name}
                     </Text>
                   </View>
 
                   <Text style={[styles.amount, { color: colors.text }]}>
-                    {formatAmount(item.amount)}
+                    {formatCurrency(item.amount)}
                   </Text>
                 </View>
 
-                <View
-                  style={[
-                    styles.track,
-                    { backgroundColor: colors.track },
-                  ]}
-                >
+                <View style={[styles.track, { backgroundColor: colors.track }]}>
                   <View
                     style={[
                       styles.fill,
@@ -273,12 +239,7 @@ export default function ReportsScreen() {
                   />
                 </View>
 
-                <Text
-                  style={[
-                    styles.percentage,
-                    { color: colors.muted },
-                  ]}
-                >
+                <Text style={[styles.percentage, { color: colors.muted }]}>
                   {percentage.toFixed(1)}% of expenses
                 </Text>
               </View>
@@ -288,29 +249,15 @@ export default function ReportsScreen() {
 
         {!loading && !loadError && highestCategory && (
           <View
-            style={[
-              styles.insightCard,
-              { backgroundColor: colors.insightBg },
-            ]}
+            style={[styles.insightCard, { backgroundColor: colors.insightBg }]}
           >
-            <Text
-              style={[
-                styles.insightTitle,
-                { color: colors.insightTitle },
-              ]}
-            >
+            <Text style={[styles.insightTitle, { color: colors.insightTitle }]}>
               💡 Spending Insight
             </Text>
 
-            <Text
-              style={[
-                styles.insightText,
-                { color: colors.insightText },
-              ]}
-            >
-              {highestCategory.name} is your highest spending
-              category this month, with{" "}
-              {formatAmount(highestCategory.amount)} in expenses.
+            <Text style={[styles.insightText, { color: colors.insightText }]}>
+              {highestCategory.name} is your highest spending category this
+              month, with {formatCurrency(highestCategory.amount)} in expenses.
               Review your spending to find opportunities to save.
             </Text>
           </View>

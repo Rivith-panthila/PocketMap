@@ -1,5 +1,6 @@
 import { db } from "@/constants/firebase";
 import { useAuth } from "@/context/AuthContext";
+import { useCurrency } from "@/context/CurrencyContext";
 import { useAppTheme } from "@/context/ThemeContext";
 import {
   collection,
@@ -52,12 +53,10 @@ const currentMonth = () => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 };
 
-const formatAmount = (amount: number) =>
-  `Rs. ${amount.toLocaleString("en-US")}`;
-
 export default function BudgetScreen() {
   const { isDark } = useAppTheme();
   const { user } = useAuth();
+  const { formatCurrency, selectedCurrency } = useCurrency();
 
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -266,7 +265,7 @@ export default function BudgetScreen() {
             TOTAL MONTHLY BUDGET
           </Text>
 
-          <Text style={styles.total}>{formatAmount(totalBudget)}</Text>
+          <Text style={styles.total}>{formatCurrency(totalBudget)}</Text>
 
           <View
             style={[
@@ -287,11 +286,11 @@ export default function BudgetScreen() {
 
           <View style={styles.row}>
             <Text style={styles.cardSmall}>
-              Spent: {formatAmount(totalSpent)}
+              Spent: {formatCurrency(totalSpent)}
             </Text>
 
             <Text style={styles.cardSmall}>
-              Remaining: {formatAmount(remaining)}
+              Remaining: {formatCurrency(remaining)}
             </Text>
           </View>
         </View>
@@ -343,13 +342,13 @@ export default function BudgetScreen() {
                         </Text>
 
                         <Text style={[styles.small, { color: colors.muted }]}>
-                          {formatAmount(item.spent)} spent
+                          {formatCurrency(item.spent)} spent
                         </Text>
                       </View>
                     </View>
 
                     <Text style={[styles.limit, { color: colors.text }]}>
-                      {formatAmount(item.limit)}
+                      {formatCurrency(item.limit)}
                     </Text>
                   </View>
 
@@ -382,8 +381,8 @@ export default function BudgetScreen() {
                       ]}
                     >
                       {exceeded
-                        ? `${formatAmount(Math.abs(item.remaining))} over budget`
-                        : `${formatAmount(item.remaining)} left`}
+                        ? `${formatCurrency(Math.abs(item.remaining))} over budget`
+                        : `${formatCurrency(item.remaining)} left`}
                     </Text>
                   </View>
                 </Pressable>
@@ -458,7 +457,7 @@ export default function BudgetScreen() {
             </View>
 
             <Text style={[styles.inputLabel, { color: colors.muted }]}>
-              Monthly limit (Rs.)
+              Monthly limit ({selectedCurrency.symbol})
             </Text>
 
             <TextInput

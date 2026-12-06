@@ -1,5 +1,7 @@
+
 import { db } from "@/constants/firebase";
 import { useAuth } from "@/context/AuthContext";
+import { useCurrency } from "@/context/CurrencyContext";
 import { useAppTheme } from "@/context/ThemeContext";
 import {
   addDoc,
@@ -51,12 +53,10 @@ const today = () => {
   return `${year}-${month}-${day}`;
 };
 
-const formatAmount = (amount: number) =>
-  `Rs. ${amount.toLocaleString("en-US")}`;
-
 export default function TransactionsScreen() {
   const { isDark } = useAppTheme();
   const { user } = useAuth();
+  const { formatCurrency, selectedCurrency } = useCurrency();
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [filter, setFilter] = useState("All");
@@ -254,7 +254,7 @@ export default function TransactionsScreen() {
               TOTAL INCOME
             </Text>
             <Text style={[styles.summaryAmount, { color: colors.green }]}>
-              {formatAmount(totalIncome)}
+              {formatCurrency(totalIncome)}
             </Text>
           </View>
 
@@ -268,7 +268,7 @@ export default function TransactionsScreen() {
               TOTAL EXPENSES
             </Text>
             <Text style={[styles.summaryAmount, { color: colors.red }]}>
-              {formatAmount(totalExpenses)}
+              {formatCurrency(totalExpenses)}
             </Text>
           </View>
         </View>
@@ -356,7 +356,7 @@ export default function TransactionsScreen() {
                   ]}
                 >
                   {item.type === "income" ? "+" : "-"}{" "}
-                  {formatAmount(item.amount)}
+                  {formatCurrency(item.amount)}
                 </Text>
               </View>
             ))}
@@ -401,7 +401,7 @@ export default function TransactionsScreen() {
             />
 
             <Text style={[styles.inputLabel, { color: colors.muted }]}>
-              Amount (Rs.)
+              Amount ({selectedCurrency.symbol})
             </Text>
             <TextInput
               value={amount}

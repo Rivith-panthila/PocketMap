@@ -1,5 +1,10 @@
 import { auth } from "@/constants/firebase";
 import { useAuth } from "@/context/AuthContext";
+import {
+  currencyOptions,
+  useCurrency,
+  type Currency,
+} from "@/context/CurrencyContext";
 import { useAppTheme } from "@/context/ThemeContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
@@ -29,27 +34,11 @@ type NotificationSettings = {
   monthlySummary: boolean;
 };
 
-type Currency = {
-  code: string;
-  name: string;
-  symbol: string;
-};
-
 const defaultNotifications: NotificationSettings = {
   budgetAlerts: true,
   transactionAlerts: true,
   monthlySummary: true,
 };
-
-const currencyOptions: Currency[] = [
-  { code: "LKR", name: "Sri Lankan Rupee", symbol: "Rs." },
-  { code: "USD", name: "US Dollar", symbol: "$" },
-  { code: "EUR", name: "Euro", symbol: "€" },
-  { code: "GBP", name: "British Pound", symbol: "£" },
-  { code: "INR", name: "Indian Rupee", symbol: "₹" },
-];
-
-const defaultCurrency: Currency = currencyOptions[0];
 
 const menuItems = [
   {
@@ -66,6 +55,8 @@ const menuItems = [
 export default function ProfileScreen() {
   const { isDark } = useAppTheme();
   const { user, logout } = useAuth();
+
+  const { selectedCurrency, currencyLoading, setCurrency } = useCurrency();
 
   const [name, setName] = useState(user?.displayName ?? "");
   const [editName, setEditName] = useState(user?.displayName ?? "");
@@ -92,16 +83,8 @@ export default function ProfileScreen() {
 
   const storageKey = user?.uid ? `pocketmap_notifications_${user.uid}` : null;
 
-  // Currency states
   const [currencyModalVisible, setCurrencyModalVisible] = useState(false);
-  const [selectedCurrency, setSelectedCurrency] =
-    useState<Currency>(defaultCurrency);
-  const [currencyLoading, setCurrencyLoading] = useState(true);
   const [savingCurrency, setSavingCurrency] = useState(false);
-
-  const currencyStorageKey = user?.uid
-    ? `pocketmap_currency_${user.uid}`
-    : null;
 
   useEffect(() => {
     setName(user?.displayName ?? "");
@@ -162,48 +145,6 @@ export default function ProfileScreen() {
     };
   }, [storageKey]);
 
-  // Load saved currency
-  useEffect(() => {
-    let active = true;
-
-    const loadCurrency = async () => {
-      if (!currencyStorageKey) {
-        setCurrencyLoading(false);
-        return;
-      }
-
-      setCurrencyLoading(true);
-
-      try {
-        const saved = await AsyncStorage.getItem(currencyStorageKey);
-
-        if (saved && active) {
-          const foundCurrency = currencyOptions.find(
-            (currency) => currency.code === saved,
-          );
-
-          setSelectedCurrency(foundCurrency ?? defaultCurrency);
-        } else if (active) {
-          setSelectedCurrency(defaultCurrency);
-        }
-      } catch {
-        if (active) {
-          Alert.alert("Error", "Could not load currency settings.");
-        }
-      } finally {
-        if (active) {
-          setCurrencyLoading(false);
-        }
-      }
-    };
-
-    loadCurrency();
-
-    return () => {
-      active = false;
-    };
-  }, [currencyStorageKey]);
-
   // Update notification settings
   const updateNotification = async (
     key: keyof NotificationSettings,
@@ -233,20 +174,17 @@ export default function ProfileScreen() {
     }
   };
 
-  // Update selected currency
+  // Update selected currency using shared CurrencyContext
   const updateCurrency = async (currency: Currency) => {
-    if (!currencyStorageKey || savingCurrency) return;
+    if (savingCurrency) return;
 
-    const previousCurrency = selectedCurrency;
-
-    setSelectedCurrency(currency);
     setSavingCurrency(true);
 
     try {
-      await AsyncStorage.setItem(currencyStorageKey, currency.code);
+      await setCurrency(currency);
       setCurrencyModalVisible(false);
-    } catch {
-      setSelectedCurrency(previousCurrency);
+    } catch (error) {
+      console.error("Currency update error:", error);
       Alert.alert("Error", "Could not save currency. Please try again.");
     } finally {
       setSavingCurrency(false);
@@ -539,7 +477,6 @@ export default function ProfileScreen() {
       </ScrollView>
 
       {/* Personal Information Modal */}
-
       <Modal
         visible={modalVisible}
         transparent
@@ -624,7 +561,6 @@ export default function ProfileScreen() {
       </Modal>
 
       {/* Privacy & Security Modal */}
-
       <Modal
         visible={securityModalVisible}
         transparent
@@ -746,7 +682,6 @@ export default function ProfileScreen() {
       </Modal>
 
       {/* Notifications Modal */}
-
       <Modal
         visible={notificationModalVisible}
         transparent
@@ -860,7 +795,6 @@ export default function ProfileScreen() {
       </Modal>
 
       {/* Currency Modal */}
-
       <Modal
         visible={currencyModalVisible}
         transparent
@@ -1219,7 +1153,6 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
 
-  // Currency styles
   currencyDescription: {
     fontSize: 12,
     lineHeight: 19,

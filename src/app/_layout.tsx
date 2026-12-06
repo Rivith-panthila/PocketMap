@@ -10,6 +10,7 @@ import { ActivityIndicator, View } from "react-native";
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ThemeProvider, useAppTheme } from "@/context/ThemeContext";
+import { CurrencyProvider } from "@/context/CurrencyContext";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -63,7 +64,9 @@ export default function RootLayout() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <AppContent />
+        <CurrencyProvider>
+          <AppContent />
+        </CurrencyProvider>
       </AuthProvider>
     </ThemeProvider>
   );
