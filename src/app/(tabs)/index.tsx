@@ -1,3 +1,4 @@
+
 import { db } from "@/constants/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useCurrency } from "@/context/CurrencyContext";
@@ -94,9 +95,17 @@ export default function HomeScreen() {
 
     setLoading(true);
 
-    const transactionsRef = collection(db, "users", user.uid, "transactions");
+    const transactionsRef = collection(
+      db,
+      "users",
+      user.uid,
+      "transactions"
+    );
 
-    const transactionsQuery = query(transactionsRef, orderBy("date", "desc"));
+    const transactionsQuery = query(
+      transactionsRef,
+      orderBy("date", "desc")
+    );
 
     const unsubscribe = onSnapshot(
       transactionsQuery,
@@ -113,7 +122,7 @@ export default function HomeScreen() {
         console.error("Dashboard transactions error:", error);
         Alert.alert("Error", "Could not load dashboard transactions.");
         setLoading(false);
-      },
+      }
     );
 
     return unsubscribe;
@@ -141,13 +150,18 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      style={[
+        styles.safeArea,
+        { backgroundColor: colors.background },
+      ]}
     >
       <StatusBar barStyle={darkMode ? "light-content" : "dark-content"} />
 
       <ScrollView
-        showsVerticalScrollIndicator={false}
+        style={styles.scrollView}
         contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={true}
+        keyboardShouldPersistTaps="handled"
       >
         <View style={styles.header}>
           <View>
@@ -163,17 +177,25 @@ export default function HomeScreen() {
             onPress={toggleTheme}
             style={[
               styles.themeButton,
-              { backgroundColor: colors.card, borderColor: colors.border },
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
             ]}
           >
-            <Text style={styles.themeIcon}>{darkMode ? "☀️" : "🌙"}</Text>
+            <Text style={styles.themeIcon}>
+              {darkMode ? "☀️" : "🌙"}
+            </Text>
           </Pressable>
         </View>
 
         <View
           style={[
             styles.balanceCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
           ]}
         >
           <Text style={[styles.cardLabel, { color: colors.muted }]}>
@@ -183,13 +205,18 @@ export default function HomeScreen() {
           {loading ? (
             <ActivityIndicator
               color={colors.green}
-              style={{ alignSelf: "flex-start", marginTop: 18 }}
+              style={{
+                alignSelf: "flex-start",
+                marginTop: 18,
+              }}
             />
           ) : (
             <Text
               style={[
                 styles.balance,
-                { color: balance < 0 ? colors.red : colors.text },
+                {
+                  color: balance < 0 ? colors.red : colors.text,
+                },
               ]}
             >
               {formatCurrency(balance)}
@@ -200,6 +227,7 @@ export default function HomeScreen() {
             <Text style={[styles.cardLabel, { color: colors.muted }]}>
               Your available balance
             </Text>
+
             <Text style={{ color: colors.green, fontWeight: "700" }}>
               {transactions.length} transactions
             </Text>
@@ -210,13 +238,18 @@ export default function HomeScreen() {
           <View
             style={[
               styles.summaryCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
             ]}
           >
             <Text style={styles.summaryIcon}>↙️</Text>
+
             <Text style={[styles.cardLabel, { color: colors.muted }]}>
               TOTAL INCOME
             </Text>
+
             <Text style={[styles.summaryAmount, { color: colors.green }]}>
               {loading ? "Loading..." : formatCurrency(totalIncome)}
             </Text>
@@ -225,13 +258,18 @@ export default function HomeScreen() {
           <View
             style={[
               styles.summaryCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
             ]}
           >
             <Text style={styles.summaryIcon}>↗️</Text>
+
             <Text style={[styles.cardLabel, { color: colors.muted }]}>
               TOTAL EXPENSES
             </Text>
+
             <Text style={[styles.summaryAmount, { color: colors.red }]}>
               {loading ? "Loading..." : formatCurrency(totalExpenses)}
             </Text>
@@ -242,7 +280,10 @@ export default function HomeScreen() {
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
             Recent Transactions
           </Text>
-          <Pressable onPress={() => router.navigate("/(tabs)/transactions")}>
+
+          <Pressable
+            onPress={() => router.navigate("/(tabs)/transactions")}
+          >
             <Text style={{ color: colors.green, fontWeight: "700" }}>
               See all
             </Text>
@@ -281,10 +322,14 @@ export default function HomeScreen() {
 
                 <View style={styles.transactionInfo}>
                   <Text
-                    style={[styles.transactionName, { color: colors.text }]}
+                    style={[
+                      styles.transactionName,
+                      { color: colors.text },
+                    ]}
                   >
                     {item.title}
                   </Text>
+
                   <Text style={[styles.cardLabel, { color: colors.muted }]}>
                     {item.category} · {formatDate(item.date)}
                   </Text>
@@ -292,7 +337,8 @@ export default function HomeScreen() {
 
                 <Text
                   style={{
-                    color: item.type === "income" ? colors.green : colors.red,
+                    color:
+                      item.type === "income" ? colors.green : colors.red,
                     fontWeight: "700",
                   }}
                 >
@@ -313,15 +359,31 @@ export default function HomeScreen() {
         <View
           style={[
             styles.tipCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
           ]}
         >
           <Text style={{ fontSize: 22 }}>💡</Text>
+
           <View style={{ flex: 1 }}>
-            <Text style={[styles.transactionName, { color: colors.text }]}>
+            <Text
+              style={[
+                styles.transactionName,
+                { color: colors.text },
+              ]}
+            >
               Smart Saving Tip
             </Text>
-            <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>
+
+            <Text
+              style={{
+                color: colors.muted,
+                fontSize: 12,
+                marginTop: 4,
+              }}
+            >
               Track your daily expenses to improve your savings.
             </Text>
           </View>
@@ -332,16 +394,41 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  content: { padding: 20, paddingBottom: 35 },
+  safeArea: {
+    flex: 1,
+    minHeight: 0,
+  },
+
+  scrollView: {
+    flex: 1,
+    minHeight: 0,
+  },
+
+  content: {
+    padding: 20,
+    paddingBottom: 140,
+    flexGrow: 1,
+  },
+
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 25,
   },
-  greeting: { fontSize: 11, fontWeight: "700", letterSpacing: 1.5 },
-  heading: { fontSize: 28, fontWeight: "800", marginTop: 5 },
+
+  greeting: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.5,
+  },
+
+  heading: {
+    fontSize: 28,
+    fontWeight: "800",
+    marginTop: 5,
+  },
+
   themeButton: {
     width: 48,
     height: 48,
@@ -350,36 +437,73 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
   },
-  themeIcon: { fontSize: 21 },
+
+  themeIcon: {
+    fontSize: 21,
+  },
+
   balanceCard: {
     borderRadius: 25,
     padding: 24,
     borderWidth: 1,
     marginBottom: 18,
   },
-  cardLabel: { fontSize: 11, fontWeight: "600", letterSpacing: 0.5 },
+
+  cardLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.5,
+  },
+
   balance: {
     fontSize: 30,
     fontWeight: "800",
     marginTop: 12,
     marginBottom: 20,
   },
+
   balanceFooter: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  summaryRow: { flexDirection: "row", gap: 12, marginBottom: 30 },
-  summaryCard: { flex: 1, borderRadius: 20, padding: 17, borderWidth: 1 },
-  summaryIcon: { fontSize: 21, marginBottom: 12 },
-  summaryAmount: { fontSize: 16, fontWeight: "800", marginTop: 9 },
+
+  summaryRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 30,
+  },
+
+  summaryCard: {
+    flex: 1,
+    borderRadius: 20,
+    padding: 17,
+    borderWidth: 1,
+  },
+
+  summaryIcon: {
+    fontSize: 21,
+    marginBottom: 12,
+  },
+
+  summaryAmount: {
+    fontSize: 16,
+    fontWeight: "800",
+    marginTop: 9,
+  },
+
   sectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 15,
   },
-  sectionTitle: { fontSize: 18, fontWeight: "800" },
+
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+  },
+
   transaction: {
     flexDirection: "row",
     alignItems: "center",
@@ -388,6 +512,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 10,
   },
+
   transactionIcon: {
     width: 45,
     height: 45,
@@ -395,8 +520,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  transactionInfo: { flex: 1, marginLeft: 12, gap: 5 },
-  transactionName: { fontSize: 14, fontWeight: "700" },
+
+  transactionInfo: {
+    flex: 1,
+    marginLeft: 12,
+    gap: 5,
+  },
+
+  transactionName: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+
   tipCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -406,6 +541,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginTop: 12,
   },
+
   emptyText: {
     textAlign: "center",
     padding: 25,
