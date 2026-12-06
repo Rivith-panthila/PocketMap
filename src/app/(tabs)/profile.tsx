@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -47,9 +48,68 @@ const menuItems = [
     subtitle: "Manage your account details",
   },
   { icon: "🔔", title: "Notifications", subtitle: "Manage your alerts" },
-  { icon: "🔒", title: "Privacy & Security", subtitle: "Protect your account" },
+  {
+    icon: "🔒",
+    title: "Privacy & Security",
+    subtitle: "Protect your account",
+  },
   { icon: "💱", title: "Currency", subtitle: "Choose your currency" },
-  { icon: "❓", title: "Help & Support", subtitle: "Get help with PocketMap" },
+  {
+    icon: "❓",
+    title: "Help & Support",
+    subtitle: "Get help with PocketMap",
+  },
+];
+
+const faqItems = [
+  {
+    icon: "👤",
+    question: "How can I update my profile?",
+    answer:
+      "Open Profile, select Personal Information, enter your new name and tap Save Changes.",
+  },
+  {
+    icon: "🔐",
+    question: "How can I reset my password?",
+    answer:
+      "Open Profile > Privacy & Security and select Send Password Reset Email. Follow the instructions sent to your email.",
+  },
+  {
+    icon: "📧",
+    question: "How can I verify my email?",
+    answer:
+      "Open Profile > Privacy & Security and tap Verify Email. Check your inbox and follow the verification link.",
+  },
+  {
+    icon: "💳",
+    question: "How can I add a transaction?",
+    answer:
+      "Open Transactions and use the Add Transaction option to record your income or expenses.",
+  },
+  {
+    icon: "💰",
+    question: "How can I manage my budget?",
+    answer:
+      "Open Budget to create or update monthly spending limits for different categories.",
+  },
+  {
+    icon: "📊",
+    question: "How can I view my spending reports?",
+    answer:
+      "Open Reports to see your monthly expenses, category breakdowns and spending insights.",
+  },
+  {
+    icon: "💱",
+    question: "Can I change my currency?",
+    answer:
+      "Go to Profile > Currency and select your preferred currency. PocketMap currently changes the displayed currency symbol, not the actual exchange value.",
+  },
+  {
+    icon: "🔔",
+    question: "How can I manage notifications?",
+    answer:
+      "Open Profile > Notifications to manage your notification preferences.",
+  },
 ];
 
 export default function ProfileScreen() {
@@ -85,6 +145,8 @@ export default function ProfileScreen() {
 
   const [currencyModalVisible, setCurrencyModalVisible] = useState(false);
   const [savingCurrency, setSavingCurrency] = useState(false);
+
+  const [helpModalVisible, setHelpModalVisible] = useState(false);
 
   useEffect(() => {
     setName(user?.displayName ?? "");
@@ -174,7 +236,7 @@ export default function ProfileScreen() {
     }
   };
 
-  // Update selected currency using shared CurrencyContext
+  // Update selected currency
   const updateCurrency = async (currency: Currency) => {
     if (savingCurrency) return;
 
@@ -191,6 +253,7 @@ export default function ProfileScreen() {
     }
   };
 
+  // Save personal information
   const savePersonalInfo = async () => {
     const trimmedName = editName.trim();
 
@@ -217,6 +280,7 @@ export default function ProfileScreen() {
     }
   };
 
+  // Send password reset email
   const sendResetEmail = async () => {
     if (!user?.email) {
       Alert.alert("Error", "No email address found.");
@@ -241,6 +305,7 @@ export default function ProfileScreen() {
     }
   };
 
+  // Send email verification
   const sendVerification = async () => {
     if (!user) {
       Alert.alert("Error", "No authenticated user found.");
@@ -271,6 +336,7 @@ export default function ProfileScreen() {
     }
   };
 
+  // Check email verification
   const checkVerification = async () => {
     if (!user) {
       Alert.alert("Error", "No authenticated user found.");
@@ -297,6 +363,21 @@ export default function ProfileScreen() {
     }
   };
 
+  // Open support email
+  const contactSupport = async () => {
+    const emailUrl = "mailto:panthilarivith470@gmail.com?subject=PocketMap%20Support";
+
+    try {
+      await Linking.openURL(emailUrl);
+    } catch {
+      Alert.alert(
+        "Unable to Open Email",
+        "Please open your email application and contact the PocketMap support team.",
+      );
+    }
+  };
+
+  // Confirm logout
   const confirmLogout = () => {
     Alert.alert(
       "Are you sure?",
@@ -432,8 +513,8 @@ export default function ProfileScreen() {
                 setNotificationModalVisible(true);
               } else if (item.title === "Currency") {
                 setCurrencyModalVisible(true);
-              } else {
-                Alert.alert(item.title, "This feature will be available soon.");
+              } else if (item.title === "Help & Support") {
+                setHelpModalVisible(true);
               }
             }}
             style={[
@@ -893,6 +974,78 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Help & Support Modal */}
+      <Modal
+        visible={helpModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setHelpModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <ScrollView
+            contentContainerStyle={styles.modalScroll}
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>
+                Help & Support
+              </Text>
+
+              <Text style={[styles.helpDescription, { color: colors.muted }]}>
+                Need help using PocketMap? Find answers to common questions
+                below.
+              </Text>
+
+              {faqItems.map((item) => (
+                <View
+                  key={item.question}
+                  style={[styles.faqItem, { borderBottomColor: colors.border }]}
+                >
+                  <Text style={[styles.faqQuestion, { color: colors.text }]}>
+                    {item.icon} {item.question}
+                  </Text>
+
+                  <Text style={[styles.faqAnswer, { color: colors.muted }]}>
+                    {item.answer}
+                  </Text>
+                </View>
+              ))}
+
+              <View
+                style={[styles.supportBox, { backgroundColor: colors.iconBg }]}
+              >
+                <Text style={[styles.supportTitle, { color: colors.text }]}>
+                  Still need help?
+                </Text>
+
+                <Text
+                  style={[styles.supportDescription, { color: colors.muted }]}
+                >
+                  Contact our support team through email if you need further
+                  assistance.
+                </Text>
+
+                <Pressable
+                  onPress={contactSupport}
+                  style={[styles.saveButton, { backgroundColor: colors.green }]}
+                >
+                  <Text style={styles.saveButtonText}>✉ Contact Support</Text>
+                </Pressable>
+              </View>
+
+              <Pressable
+                onPress={() => setHelpModalVisible(false)}
+                style={styles.cancelButton}
+              >
+                <Text style={{ color: colors.muted, fontWeight: "700" }}>
+                  Close
+                </Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1038,6 +1191,7 @@ const styles = StyleSheet.create({
   modalScroll: {
     flexGrow: 1,
     justifyContent: "center",
+    paddingVertical: 15,
   },
 
   modalCard: {
@@ -1190,5 +1344,48 @@ const styles = StyleSheet.create({
   currencyCode: {
     fontSize: 11,
     marginTop: 3,
+  },
+
+  // Help & Support styles
+  helpDescription: {
+    fontSize: 12,
+    lineHeight: 19,
+    marginTop: -12,
+    marginBottom: 12,
+  },
+
+  faqItem: {
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+
+  faqQuestion: {
+    fontSize: 13,
+    fontWeight: "800",
+    marginBottom: 7,
+    lineHeight: 20,
+  },
+
+  faqAnswer: {
+    fontSize: 12,
+    lineHeight: 19,
+  },
+
+  supportBox: {
+    padding: 16,
+    borderRadius: 15,
+    marginTop: 22,
+  },
+
+  supportTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+  },
+
+  supportDescription: {
+    fontSize: 12,
+    lineHeight: 19,
+    marginTop: 7,
+    marginBottom: 15,
   },
 });
