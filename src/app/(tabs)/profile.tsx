@@ -1,14 +1,55 @@
+import { auth } from "@/constants/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useAppTheme } from "@/context/ThemeContext";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  updateProfile,
+} from "firebase/auth";
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+type NotificationSettings = {
+  budgetAlerts: boolean;
+  transactionAlerts: boolean;
+  monthlySummary: boolean;
+};
+
+type Currency = {
+  code: string;
+  name: string;
+  symbol: string;
+};
+
+const defaultNotifications: NotificationSettings = {
+  budgetAlerts: true,
+  transactionAlerts: true,
+  monthlySummary: true,
+};
+
+const currencyOptions: Currency[] = [
+  { code: "LKR", name: "Sri Lankan Rupee", symbol: "Rs." },
+  { code: "USD", name: "US Dollar", symbol: "$" },
+  { code: "EUR", name: "Euro", symbol: "€" },
+  { code: "GBP", name: "British Pound", symbol: "£" },
+  { code: "INR", name: "Indian Rupee", symbol: "₹" },
+];
+
+const defaultCurrency: Currency = currencyOptions[0];
 
 const menuItems = [
   {
@@ -18,13 +59,305 @@ const menuItems = [
   },
   { icon: "🔔", title: "Notifications", subtitle: "Manage your alerts" },
   { icon: "🔒", title: "Privacy & Security", subtitle: "Protect your account" },
-  { icon: "💱", title: "Currency", subtitle: "Sri Lankan Rupee (LKR)" },
+  { icon: "💱", title: "Currency", subtitle: "Choose your currency" },
   { icon: "❓", title: "Help & Support", subtitle: "Get help with PocketMap" },
 ];
 
 export default function ProfileScreen() {
   const { isDark } = useAppTheme();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+
+  const [name, setName] = useState(user?.displayName ?? "");
+  const [editName, setEditName] = useState(user?.displayName ?? "");
+
+  const [modalVisible, setModalVisible] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [securityModalVisible, setSecurityModalVisible] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
+  const [sendingVerification, setSendingVerification] = useState(false);
+  const [checkingVerification, setCheckingVerification] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(
+    user?.emailVerified ?? false,
+  );
+
+  const [notificationModalVisible, setNotificationModalVisible] =
+    useState(false);
+
+  const [notifications, setNotifications] =
+    useState<NotificationSettings>(defaultNotifications);
+
+  const [notificationsLoading, setNotificationsLoading] = useState(true);
+  const [savingNotification, setSavingNotification] = useState(false);
+
+  const storageKey = user?.uid ? `pocketmap_notifications_${user.uid}` : null;
+
+  // Currency states
+  const [currencyModalVisible, setCurrencyModalVisible] = useState(false);
+  const [selectedCurrency, setSelectedCurrency] =
+    useState<Currency>(defaultCurrency);
+  const [currencyLoading, setCurrencyLoading] = useState(true);
+  const [savingCurrency, setSavingCurrency] = useState(false);
+
+  const currencyStorageKey = user?.uid
+    ? `pocketmap_currency_${user.uid}`
+    : null;
+
+  useEffect(() => {
+    setName(user?.displayName ?? "");
+    setEditName(user?.displayName ?? "");
+    setEmailVerified(user?.emailVerified ?? false);
+  }, [user]);
+
+  // Load notification settings
+  useEffect(() => {
+    let active = true;
+
+    const loadNotifications = async () => {
+      if (!storageKey) {
+        setNotificationsLoading(false);
+        return;
+      }
+
+      setNotificationsLoading(true);
+
+      try {
+        const saved = await AsyncStorage.getItem(storageKey);
+
+        if (saved && active) {
+          const parsed = JSON.parse(saved);
+
+          setNotifications({
+            budgetAlerts:
+              typeof parsed.budgetAlerts === "boolean"
+                ? parsed.budgetAlerts
+                : true,
+            transactionAlerts:
+              typeof parsed.transactionAlerts === "boolean"
+                ? parsed.transactionAlerts
+                : true,
+            monthlySummary:
+              typeof parsed.monthlySummary === "boolean"
+                ? parsed.monthlySummary
+                : true,
+          });
+        } else if (active) {
+          setNotifications(defaultNotifications);
+        }
+      } catch {
+        if (active) {
+          Alert.alert("Error", "Could not load notification settings.");
+        }
+      } finally {
+        if (active) {
+          setNotificationsLoading(false);
+        }
+      }
+    };
+
+    loadNotifications();
+
+    return () => {
+      active = false;
+    };
+  }, [storageKey]);
+
+  // Load saved currency
+  useEffect(() => {
+    let active = true;
+
+    const loadCurrency = async () => {
+      if (!currencyStorageKey) {
+        setCurrencyLoading(false);
+        return;
+      }
+
+      setCurrencyLoading(true);
+
+      try {
+        const saved = await AsyncStorage.getItem(currencyStorageKey);
+
+        if (saved && active) {
+          const foundCurrency = currencyOptions.find(
+            (currency) => currency.code === saved,
+          );
+
+          setSelectedCurrency(foundCurrency ?? defaultCurrency);
+        } else if (active) {
+          setSelectedCurrency(defaultCurrency);
+        }
+      } catch {
+        if (active) {
+          Alert.alert("Error", "Could not load currency settings.");
+        }
+      } finally {
+        if (active) {
+          setCurrencyLoading(false);
+        }
+      }
+    };
+
+    loadCurrency();
+
+    return () => {
+      active = false;
+    };
+  }, [currencyStorageKey]);
+
+  // Update notification settings
+  const updateNotification = async (
+    key: keyof NotificationSettings,
+    value: boolean,
+  ) => {
+    if (!storageKey || savingNotification) return;
+
+    const previous = notifications;
+    const updated = {
+      ...previous,
+      [key]: value,
+    };
+
+    setNotifications(updated);
+    setSavingNotification(true);
+
+    try {
+      await AsyncStorage.setItem(storageKey, JSON.stringify(updated));
+    } catch {
+      setNotifications(previous);
+      Alert.alert(
+        "Error",
+        "Could not save notification settings. Please try again.",
+      );
+    } finally {
+      setSavingNotification(false);
+    }
+  };
+
+  // Update selected currency
+  const updateCurrency = async (currency: Currency) => {
+    if (!currencyStorageKey || savingCurrency) return;
+
+    const previousCurrency = selectedCurrency;
+
+    setSelectedCurrency(currency);
+    setSavingCurrency(true);
+
+    try {
+      await AsyncStorage.setItem(currencyStorageKey, currency.code);
+      setCurrencyModalVisible(false);
+    } catch {
+      setSelectedCurrency(previousCurrency);
+      Alert.alert("Error", "Could not save currency. Please try again.");
+    } finally {
+      setSavingCurrency(false);
+    }
+  };
+
+  const savePersonalInfo = async () => {
+    const trimmedName = editName.trim();
+
+    if (!trimmedName) {
+      Alert.alert("Invalid Name", "Please enter your name.");
+      return;
+    }
+
+    if (!user) {
+      Alert.alert("Error", "No authenticated user found.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      await updateProfile(user, { displayName: trimmedName });
+      setName(trimmedName);
+      setModalVisible(false);
+      Alert.alert("Success", "Your profile has been updated.");
+    } catch {
+      Alert.alert("Error", "Could not update your profile. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const sendResetEmail = async () => {
+    if (!user?.email) {
+      Alert.alert("Error", "No email address found.");
+      return;
+    }
+
+    try {
+      setSendingReset(true);
+      await sendPasswordResetEmail(auth, user.email);
+
+      Alert.alert(
+        "Email Sent",
+        "Password reset instructions have been sent to your email.",
+      );
+    } catch {
+      Alert.alert(
+        "Error",
+        "Could not send password reset email. Please try again.",
+      );
+    } finally {
+      setSendingReset(false);
+    }
+  };
+
+  const sendVerification = async () => {
+    if (!user) {
+      Alert.alert("Error", "No authenticated user found.");
+      return;
+    }
+
+    if (user.emailVerified) {
+      setEmailVerified(true);
+      Alert.alert("Already Verified", "Your email is already verified.");
+      return;
+    }
+
+    try {
+      setSendingVerification(true);
+      await sendEmailVerification(user);
+
+      Alert.alert(
+        "Verification Sent",
+        "Please check your email and verify your account.",
+      );
+    } catch {
+      Alert.alert(
+        "Error",
+        "Could not send verification email. Please try again.",
+      );
+    } finally {
+      setSendingVerification(false);
+    }
+  };
+
+  const checkVerification = async () => {
+    if (!user) {
+      Alert.alert("Error", "No authenticated user found.");
+      return;
+    }
+
+    try {
+      setCheckingVerification(true);
+      await reload(user);
+
+      const verified = user.emailVerified;
+      setEmailVerified(verified);
+
+      Alert.alert(
+        verified ? "Verified" : "Not Verified",
+        verified
+          ? "Your email address is verified."
+          : "Please check your inbox and verify your email.",
+      );
+    } catch {
+      Alert.alert("Error", "Could not check verification status.");
+    } finally {
+      setCheckingVerification(false);
+    }
+  };
 
   const confirmLogout = () => {
     Alert.alert(
@@ -58,6 +391,7 @@ export default function ProfileScreen() {
         badgeText: "#27C989",
         logoutBg: "#40252D",
         logoutText: "#FF7373",
+        inputBg: "#14243A",
       }
     : {
         background: "#F5F8FA",
@@ -71,7 +405,34 @@ export default function ProfileScreen() {
         badgeText: "#16764F",
         logoutBg: "#FCEBEC",
         logoutText: "#D94E5B",
+        inputBg: "#F5F8FA",
       };
+
+  const notificationOptions: {
+    key: keyof NotificationSettings;
+    title: string;
+    subtitle: string;
+    icon: string;
+  }[] = [
+    {
+      key: "budgetAlerts",
+      title: "Budget Alerts",
+      subtitle: "Get alerts when spending approaches your budget limit.",
+      icon: "💰",
+    },
+    {
+      key: "transactionAlerts",
+      title: "Transaction Alerts",
+      subtitle: "Get notified about income and expense activity.",
+      icon: "💳",
+    },
+    {
+      key: "monthlySummary",
+      title: "Monthly Summary",
+      subtitle: "Receive a monthly overview of your finances.",
+      icon: "📊",
+    },
+  ];
 
   return (
     <SafeAreaView
@@ -94,22 +455,24 @@ export default function ProfileScreen() {
           ]}
         >
           <View style={[styles.avatar, { backgroundColor: colors.green }]}>
-            <Text style={styles.avatarText}>U</Text>
+            <Text style={styles.avatarText}>
+              {(name || user?.email || "U").charAt(0).toUpperCase()}
+            </Text>
           </View>
 
           <Text style={[styles.name, { color: colors.text }]}>
-            PocketMap User
+            {name || "Add your name"}
           </Text>
 
           <Text style={[styles.email, { color: colors.muted }]}>
-            user@example.com
+            {user?.email ?? "No email available"}
           </Text>
 
           <View
             style={[styles.memberBadge, { backgroundColor: colors.badgeBg }]}
           >
             <Text style={[styles.badgeText, { color: colors.badgeText }]}>
-              ✨ PocketMap Member
+              PocketMap Member
             </Text>
           </View>
         </View>
@@ -121,6 +484,20 @@ export default function ProfileScreen() {
         {menuItems.map((item) => (
           <Pressable
             key={item.title}
+            onPress={() => {
+              if (item.title === "Personal Information") {
+                setEditName(name);
+                setModalVisible(true);
+              } else if (item.title === "Privacy & Security") {
+                setSecurityModalVisible(true);
+              } else if (item.title === "Notifications") {
+                setNotificationModalVisible(true);
+              } else if (item.title === "Currency") {
+                setCurrencyModalVisible(true);
+              } else {
+                Alert.alert(item.title, "This feature will be available soon.");
+              }
+            }}
             style={[
               styles.menuItem,
               {
@@ -139,7 +516,9 @@ export default function ProfileScreen() {
               </Text>
 
               <Text style={[styles.menuSubtitle, { color: colors.muted }]}>
-                {item.subtitle}
+                {item.title === "Currency"
+                  ? `${selectedCurrency.name} (${selectedCurrency.code})`
+                  : item.subtitle}
               </Text>
             </View>
 
@@ -158,6 +537,428 @@ export default function ProfileScreen() {
 
         <Text style={styles.version}>POCKETMAP VERSION 1.0.0</Text>
       </ScrollView>
+
+      {/* Personal Information Modal */}
+
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (!saving) setModalVisible(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              Personal Information
+            </Text>
+
+            <Text style={[styles.inputLabel, { color: colors.muted }]}>
+              Full Name
+            </Text>
+
+            <TextInput
+              value={editName}
+              onChangeText={setEditName}
+              placeholder="Enter your name"
+              placeholderTextColor={colors.muted}
+              editable={!saving}
+              autoCapitalize="words"
+              maxLength={50}
+              style={[
+                styles.nameInput,
+                {
+                  color: colors.text,
+                  borderColor: colors.border,
+                  backgroundColor: colors.inputBg,
+                },
+              ]}
+            />
+
+            <Text style={[styles.inputLabel, { color: colors.muted }]}>
+              Email Address
+            </Text>
+
+            <View
+              style={[
+                styles.emailInput,
+                {
+                  borderColor: colors.border,
+                  backgroundColor: colors.inputBg,
+                },
+              ]}
+            >
+              <Text style={{ color: colors.muted }}>
+                {user?.email ?? "No email available"}
+              </Text>
+            </View>
+
+            <Pressable
+              disabled={saving}
+              onPress={savePersonalInfo}
+              style={[
+                styles.saveButton,
+                { backgroundColor: colors.green },
+                saving && { opacity: 0.7 },
+              ]}
+            >
+              {saving ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.saveButtonText}>Save Changes</Text>
+              )}
+            </Pressable>
+
+            <Pressable
+              disabled={saving}
+              onPress={() => setModalVisible(false)}
+              style={styles.cancelButton}
+            >
+              <Text style={{ color: colors.muted, fontWeight: "700" }}>
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Privacy & Security Modal */}
+
+      <Modal
+        visible={securityModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (!sendingReset && !sendingVerification && !checkingVerification) {
+            setSecurityModalVisible(false);
+          }
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <ScrollView
+            contentContainerStyle={styles.modalScroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>
+                Privacy & Security
+              </Text>
+
+              <Text style={[styles.inputLabel, { color: colors.muted }]}>
+                EMAIL ADDRESS
+              </Text>
+
+              <Text style={{ color: colors.text, marginBottom: 15 }}>
+                {user?.email ?? "No email available"}
+              </Text>
+
+              <View
+                style={[
+                  styles.securityStatus,
+                  {
+                    backgroundColor: emailVerified
+                      ? colors.badgeBg
+                      : colors.logoutBg,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: emailVerified ? colors.badgeText : colors.logoutText,
+                    fontWeight: "700",
+                  }}
+                >
+                  {emailVerified ? "✓ Email Verified" : "⚠ Email Not Verified"}
+                </Text>
+              </View>
+
+              {!emailVerified && (
+                <Pressable
+                  disabled={sendingVerification}
+                  onPress={sendVerification}
+                  style={[
+                    styles.saveButton,
+                    { backgroundColor: colors.green },
+                    sendingVerification && { opacity: 0.7 },
+                  ]}
+                >
+                  {sendingVerification ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.saveButtonText}>Verify Email</Text>
+                  )}
+                </Pressable>
+              )}
+
+              <Pressable
+                disabled={checkingVerification}
+                onPress={checkVerification}
+                style={[styles.securityButton, { borderColor: colors.border }]}
+              >
+                {checkingVerification ? (
+                  <ActivityIndicator color={colors.green} />
+                ) : (
+                  <Text style={{ color: colors.text, fontWeight: "700" }}>
+                    Check Verification Status
+                  </Text>
+                )}
+              </Pressable>
+
+              <View style={{ height: 18 }} />
+
+              <Text style={[styles.inputLabel, { color: colors.muted }]}>
+                PASSWORD SECURITY
+              </Text>
+
+              <Pressable
+                disabled={sendingReset}
+                onPress={sendResetEmail}
+                style={[
+                  styles.saveButton,
+                  { backgroundColor: colors.green },
+                  sendingReset && { opacity: 0.7 },
+                ]}
+              >
+                {sendingReset ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.saveButtonText}>
+                    Send Password Reset Email
+                  </Text>
+                )}
+              </Pressable>
+
+              <Pressable
+                disabled={
+                  sendingReset || sendingVerification || checkingVerification
+                }
+                onPress={() => setSecurityModalVisible(false)}
+                style={styles.cancelButton}
+              >
+                <Text style={{ color: colors.muted, fontWeight: "700" }}>
+                  Close
+                </Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* Notifications Modal */}
+
+      <Modal
+        visible={notificationModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (!savingNotification) {
+            setNotificationModalVisible(false);
+          }
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              Notifications
+            </Text>
+
+            <Text
+              style={[styles.notificationDescription, { color: colors.muted }]}
+            >
+              Choose which notifications you want to receive. Your preferences
+              are saved automatically.
+            </Text>
+
+            {notificationsLoading ? (
+              <ActivityIndicator
+                size="large"
+                color={colors.green}
+                style={{ marginVertical: 30 }}
+              />
+            ) : (
+              notificationOptions.map((item) => (
+                <View
+                  key={item.key}
+                  style={[
+                    styles.notificationItem,
+                    { borderColor: colors.border },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.notificationIcon,
+                      { backgroundColor: colors.iconBg },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 21 }}>{item.icon}</Text>
+                  </View>
+
+                  <View style={styles.notificationInfo}>
+                    <Text
+                      style={[styles.notificationTitle, { color: colors.text }]}
+                    >
+                      {item.title}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.notificationSubtitle,
+                        { color: colors.muted },
+                      ]}
+                    >
+                      {item.subtitle}
+                    </Text>
+                  </View>
+
+                  <Switch
+                    value={notifications[item.key]}
+                    disabled={savingNotification}
+                    onValueChange={(value) =>
+                      updateNotification(item.key, value)
+                    }
+                    trackColor={{
+                      false: colors.border,
+                      true: colors.green,
+                    }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+              ))
+            )}
+
+            <View
+              style={[
+                styles.notificationNote,
+                { backgroundColor: colors.iconBg },
+              ]}
+            >
+              <Text
+                style={[styles.notificationNoteText, { color: colors.muted }]}
+              >
+                These settings save your notification preferences. Actual
+                background and push notifications will be connected separately.
+              </Text>
+            </View>
+
+            <Pressable
+              disabled={savingNotification}
+              onPress={() => setNotificationModalVisible(false)}
+              style={styles.cancelButton}
+            >
+              <Text
+                style={{
+                  color: colors.green,
+                  fontWeight: "800",
+                }}
+              >
+                Done
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Currency Modal */}
+
+      <Modal
+        visible={currencyModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (!savingCurrency) setCurrencyModalVisible(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              Choose Currency
+            </Text>
+
+            <Text style={[styles.currencyDescription, { color: colors.muted }]}>
+              Select the currency you want to use in PocketMap.
+            </Text>
+
+            {currencyLoading ? (
+              <ActivityIndicator
+                size="large"
+                color={colors.green}
+                style={{ marginVertical: 25 }}
+              />
+            ) : (
+              currencyOptions.map((currency) => {
+                const isSelected = selectedCurrency.code === currency.code;
+
+                return (
+                  <Pressable
+                    key={currency.code}
+                    disabled={savingCurrency}
+                    onPress={() => updateCurrency(currency)}
+                    style={[
+                      styles.currencyItem,
+                      {
+                        backgroundColor: isSelected
+                          ? colors.iconBg
+                          : "transparent",
+                        borderColor: isSelected ? colors.green : colors.border,
+                      },
+                    ]}
+                  >
+                    <View style={styles.currencyInfo}>
+                      <Text
+                        style={[styles.currencySymbol, { color: colors.green }]}
+                      >
+                        {currency.symbol}
+                      </Text>
+
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={[styles.currencyName, { color: colors.text }]}
+                        >
+                          {currency.name}
+                        </Text>
+
+                        <Text
+                          style={[styles.currencyCode, { color: colors.muted }]}
+                        >
+                          {currency.code}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text
+                      style={{
+                        color: colors.green,
+                        fontSize: 18,
+                        fontWeight: "800",
+                      }}
+                    >
+                      {isSelected ? "✓" : ""}
+                    </Text>
+                  </Pressable>
+                );
+              })
+            )}
+
+            {savingCurrency && (
+              <ActivityIndicator
+                color={colors.green}
+                style={{ marginTop: 10 }}
+              />
+            )}
+
+            <Pressable
+              disabled={savingCurrency}
+              onPress={() => setCurrencyModalVisible(false)}
+              style={styles.cancelButton}
+            >
+              <Text style={{ color: colors.muted, fontWeight: "700" }}>
+                Close
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -291,5 +1092,170 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginTop: 24,
     letterSpacing: 1,
+  },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "center",
+    padding: 20,
+  },
+
+  modalScroll: {
+    flexGrow: 1,
+    justifyContent: "center",
+  },
+
+  modalCard: {
+    borderRadius: 22,
+    padding: 22,
+  },
+
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    marginBottom: 22,
+  },
+
+  inputLabel: {
+    fontSize: 13,
+    fontWeight: "700",
+    marginBottom: 8,
+  },
+
+  nameInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 18,
+    fontSize: 15,
+  },
+
+  emailInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 22,
+  },
+
+  saveButton: {
+    padding: 15,
+    borderRadius: 13,
+    alignItems: "center",
+  },
+
+  saveButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+  },
+
+  cancelButton: {
+    alignItems: "center",
+    padding: 14,
+  },
+
+  securityStatus: {
+    padding: 13,
+    borderRadius: 12,
+    marginBottom: 18,
+    alignItems: "center",
+  },
+
+  securityButton: {
+    padding: 14,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: "center",
+    marginTop: 12,
+  },
+
+  notificationDescription: {
+    fontSize: 12,
+    lineHeight: 19,
+    marginTop: -12,
+    marginBottom: 18,
+  },
+
+  notificationItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+
+  notificationIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  notificationInfo: {
+    flex: 1,
+    marginLeft: 11,
+    marginRight: 8,
+  },
+
+  notificationTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+  },
+
+  notificationSubtitle: {
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 4,
+  },
+
+  notificationNote: {
+    padding: 12,
+    borderRadius: 12,
+    marginTop: 18,
+  },
+
+  notificationNoteText: {
+    fontSize: 10,
+    lineHeight: 16,
+  },
+
+  // Currency styles
+  currencyDescription: {
+    fontSize: 12,
+    lineHeight: 19,
+    marginTop: -12,
+    marginBottom: 18,
+  },
+
+  currencyItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+
+  currencyInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+  },
+
+  currencySymbol: {
+    fontSize: 20,
+    fontWeight: "800",
+    width: 45,
+  },
+
+  currencyName: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+
+  currencyCode: {
+    fontSize: 11,
+    marginTop: 3,
   },
 });
