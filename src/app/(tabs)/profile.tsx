@@ -1,5 +1,13 @@
+import { useAuth } from "@/context/AuthContext";
 import { useAppTheme } from "@/context/ThemeContext";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const menuItems = [
@@ -16,6 +24,26 @@ const menuItems = [
 
 export default function ProfileScreen() {
   const { isDark } = useAppTheme();
+  const { logout } = useAuth();
+
+  const confirmLogout = () => {
+    Alert.alert(
+      "Are you sure?",
+      "Do you really want to log out of PocketMap?",
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Yes, Log Out",
+          style: "destructive",
+          onPress: logout,
+        },
+      ],
+      { cancelable: true },
+    );
+  };
 
   const colors = isDark
     ? {
@@ -120,6 +148,7 @@ export default function ProfileScreen() {
         ))}
 
         <Pressable
+          onPress={confirmLogout}
           style={[styles.logoutButton, { backgroundColor: colors.logoutBg }]}
         >
           <Text style={[styles.logoutText, { color: colors.logoutText }]}>
