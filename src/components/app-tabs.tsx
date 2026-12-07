@@ -7,7 +7,14 @@ import {
   TabTriggerSlotProps,
 } from "expo-router/ui";
 import { SymbolView } from "expo-symbols";
+import { usePathname, useRouter } from "expo-router";
 import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
+import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -17,12 +24,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppTheme } from "@/context/ThemeContext";
 
+const pages = [
+  "/",
+  "/transactions",
+  "/budget",
+  "/reports",
+  "/profile",
+];
+
 type NavButtonProps = TabTriggerSlotProps & {
   label: string;
   icon: any;
   isFocused?: boolean;
 };
-
 
 function NavButton({
   label,
@@ -35,7 +49,6 @@ function NavButton({
   const activeColor = isDark ? "#27C989" : "#16A36A";
   const inactiveColor = isDark ? "#A8B6C5" : "#77858C";
 
-  // Remove incompatible ref before spreading props
   const buttonProps = { ...props } as any;
   delete buttonProps.ref;
 
@@ -77,88 +90,119 @@ function NavButton({
   );
 }
 
-
 export default function AppTabs() {
   const { isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const currentIndex = Math.max(
+    0,
+    pages.indexOf(pathname),
+  );
+
+  const swipeGesture = Gesture.Pan()
+    .enabled(Platform.OS === "android")
+    .activeOffsetX([-25, 25])
+    .failOffsetY([-15, 15])
+    .runOnJS(true)
+    .onEnd((event) => {
+      if (
+        Math.abs(event.translationX) < 70 &&
+        Math.abs(event.velocityX) < 500
+      ) {
+        return;
+      }
+
+      if (event.translationX < 0 && currentIndex < pages.length - 1) {
+        router.navigate(pages[currentIndex + 1] as any);
+      } else if (
+        event.translationX > 0 &&
+        currentIndex > 0
+      ) {
+        router.navigate(pages[currentIndex - 1] as any);
+      }
+    });
 
   const background = isDark ? "#172638" : "#FFFFFF";
   const border = isDark ? "#304357" : "#E7EEE9";
 
   return (
-    <Tabs style={styles.container}>
-      <TabSlot style={styles.content} />
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Tabs style={styles.container}>
+        <GestureDetector gesture={swipeGesture}>
+          <View style={styles.content}>
+            <TabSlot />
+          </View>
+        </GestureDetector>
 
-      <TabList
-        style={[
-          styles.tabBar,
-          {
-            bottom: Math.max(insets.bottom, 12) + 8,
-            backgroundColor: background,
-            borderColor: border,
-          },
-        ]}
-      >
-        <TabTrigger name="home" href="/" asChild>
-          <NavButton
-            label="Home"
-            icon={{
-              ios: "house.fill",
-              android: "home",
-              web: "house",
-            }}
-          />
-        </TabTrigger>
-
-        <TabTrigger
-          name="transactions"
-          href="/transactions"
-          asChild
+        <TabList
+          style={[
+            styles.tabBar,
+            {
+              bottom: Math.max(insets.bottom, 12) + 8,
+              backgroundColor: background,
+              borderColor: border,
+            },
+          ]}
         >
-          <NavButton
-            label="Transactions"
-            icon={{
-              ios: "arrow.left.arrow.right",
-              android: "swap_horiz",
-              web: "arrow-left-right",
-            }}
-          />
-        </TabTrigger>
+          <TabTrigger name="home" href="/" asChild>
+            <NavButton
+              label="Home"
+              icon={{
+                ios: "house.fill",
+                android: "home",
+                web: "house",
+              }}
+            />
+          </TabTrigger>
 
-        <TabTrigger name="budget" href="/budget" asChild>
-          <NavButton
-            label="Budget"
-            icon={{
-              ios: "chart.pie.fill",
-              android: "pie_chart",
-              web: "chart-pie",
-            }}
-          />
-        </TabTrigger>
+          <TabTrigger name="transactions" href="/transactions" asChild>
+            <NavButton
+              label="Transactions"
+              icon={{
+                ios: "arrow.left.arrow.right",
+                android: "swap_horiz",
+                web: "arrow-left-right",
+              }}
+            />
+          </TabTrigger>
 
-        <TabTrigger name="reports" href="/reports" asChild>
-          <NavButton
-            label="Reports"
-            icon={{
-              ios: "chart.bar.fill",
-              android: "bar_chart",
-              web: "chart-column",
-            }}
-          />
-        </TabTrigger>
+          <TabTrigger name="budget" href="/budget" asChild>
+            <NavButton
+              label="Budget"
+              icon={{
+                ios: "chart.pie.fill",
+                android: "pie_chart",
+                web: "chart-pie",
+              }}
+            />
+          </TabTrigger>
 
-        <TabTrigger name="profile" href="/profile" asChild>
-          <NavButton
-            label="Profile"
-            icon={{
-              ios: "person.crop.circle.fill",
-              android: "account_circle",
-              web: "circle-user-round",
-            }}
-          />
-        </TabTrigger>
-      </TabList>
-    </Tabs>
+          <TabTrigger name="reports" href="/reports" asChild>
+            <NavButton
+              label="Reports"
+              icon={{
+                ios: "chart.bar.fill",
+                android: "bar_chart",
+                web: "chart-column",
+              }}
+            />
+          </TabTrigger>
+
+          <TabTrigger name="profile" href="/profile" asChild>
+            <NavButton
+              label="Profile"
+              icon={{
+                ios: "person.crop.circle.fill",
+                android: "account_circle",
+                web: "circle-user-round",
+              }}
+            />
+          </TabTrigger>
+        </TabList>
+      </Tabs>
+    </GestureHandlerRootView>
   );
 }
 
