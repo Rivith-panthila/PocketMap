@@ -3,6 +3,7 @@ import { db } from "@/constants/firebase";
 import { useAuth } from "@/context/AuthContext";
 import { useCurrency } from "@/context/CurrencyContext";
 import { useAppTheme } from "@/context/ThemeContext";
+import { useRouter } from "expo-router";
 import {
   addDoc,
   collection,
@@ -54,6 +55,8 @@ const today = () => {
 };
 
 export default function TransactionsScreen() {
+  const router = useRouter();
+
   const { isDark } = useAppTheme();
   const { user } = useAuth();
   const { formatCurrency, selectedCurrency } = useCurrency();
@@ -82,6 +85,9 @@ export default function TransactionsScreen() {
         iconBg: "#243D4D",
         activeBg: "#27C989",
         input: "#24364C",
+        scannerBg: "#183B35",
+        scannerTitle: "#65DDB0",
+        scannerDescription: "#B1D8C9",
       }
     : {
         background: "#F5F8FA",
@@ -94,6 +100,9 @@ export default function TransactionsScreen() {
         iconBg: "#F0F7F3",
         activeBg: "#16A36A",
         input: "#F5F8FA",
+        scannerBg: "#E3F5EB",
+        scannerTitle: "#137A50",
+        scannerDescription: "#547568",
       };
 
   useEffect(() => {
@@ -103,9 +112,17 @@ export default function TransactionsScreen() {
       return;
     }
 
-    const transactionsRef = collection(db, "users", user.uid, "transactions");
+    const transactionsRef = collection(
+      db,
+      "users",
+      user.uid,
+      "transactions"
+    );
 
-    const transactionsQuery = query(transactionsRef, orderBy("date", "desc"));
+    const transactionsQuery = query(
+      transactionsRef,
+      orderBy("date", "desc")
+    );
 
     const unsubscribe = onSnapshot(
       transactionsQuery,
@@ -122,7 +139,7 @@ export default function TransactionsScreen() {
         console.error("Transactions loading error:", error);
         Alert.alert("Error", "Could not load transactions.");
         setLoading(false);
-      },
+      }
     );
 
     return unsubscribe;
@@ -161,7 +178,11 @@ export default function TransactionsScreen() {
       return;
     }
 
-    if (!amount.trim() || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+    if (
+      !amount.trim() ||
+      !Number.isFinite(parsedAmount) ||
+      parsedAmount <= 0
+    ) {
       Alert.alert("Invalid amount", "Please enter a valid amount.");
       return;
     }
@@ -174,14 +195,17 @@ export default function TransactionsScreen() {
     try {
       setSaving(true);
 
-      await addDoc(collection(db, "users", user.uid, "transactions"), {
-        title: title.trim(),
-        amount: parsedAmount,
-        type,
-        category,
-        date: today(),
-        createdAt: serverTimestamp(),
-      });
+      await addDoc(
+        collection(db, "users", user.uid, "transactions"),
+        {
+          title: title.trim(),
+          amount: parsedAmount,
+          type,
+          category,
+          date: today(),
+          createdAt: serverTimestamp(),
+        }
+      );
 
       setTitle("");
       setAmount("");
@@ -203,14 +227,19 @@ export default function TransactionsScreen() {
 
   return (
     <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      style={[
+        styles.safeArea,
+        { backgroundColor: colors.background },
+      ]}
     >
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={[styles.subtitle, { color: colors.green }]}>
           MANAGE YOUR MONEY
         </Text>
 
-        <Text style={[styles.title, { color: colors.text }]}>Transactions</Text>
+        <Text style={[styles.title, { color: colors.text }]}>
+          Transactions
+        </Text>
 
         <Text style={[styles.description, { color: colors.muted }]}>
           Your income and expenses in one place.
@@ -247,12 +276,16 @@ export default function TransactionsScreen() {
           <View
             style={[
               styles.summaryCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
             ]}
           >
             <Text style={[styles.label, { color: colors.muted }]}>
               TOTAL INCOME
             </Text>
+
             <Text style={[styles.summaryAmount, { color: colors.green }]}>
               {formatCurrency(totalIncome)}
             </Text>
@@ -261,12 +294,16 @@ export default function TransactionsScreen() {
           <View
             style={[
               styles.summaryCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
             ]}
           >
             <Text style={[styles.label, { color: colors.muted }]}>
               TOTAL EXPENSES
             </Text>
+
             <Text style={[styles.summaryAmount, { color: colors.red }]}>
               {formatCurrency(totalExpenses)}
             </Text>
@@ -275,9 +312,56 @@ export default function TransactionsScreen() {
 
         <Pressable
           onPress={() => setModalVisible(true)}
-          style={[styles.addButton, { backgroundColor: colors.activeBg }]}
+          style={[
+            styles.addButton,
+            { backgroundColor: colors.activeBg },
+          ]}
         >
-          <Text style={styles.addButtonText}>+ Add Transaction</Text>
+          <Text style={styles.addButtonText}>
+            + Add Transaction
+          </Text>
+        </Pressable>
+
+        {/* SMART RECEIPT SCANNER */}
+        <Pressable
+          onPress={() => router.push("/receipt-scanner")}
+          style={[
+            styles.scannerButton,
+            { backgroundColor: colors.scannerBg },
+          ]}
+        >
+          <View style={styles.scannerIconBox}>
+            <Text style={styles.scannerIcon}>🧾</Text>
+          </View>
+
+          <View style={styles.scannerInfo}>
+            <Text
+              style={[
+                styles.scannerTitle,
+                { color: colors.scannerTitle },
+              ]}
+            >
+              Smart Receipt Scanner
+            </Text>
+
+            <Text
+              style={[
+                styles.scannerDescription,
+                { color: colors.scannerDescription },
+              ]}
+            >
+              Scan a receipt and record your expense easily
+            </Text>
+          </View>
+
+          <Text
+            style={[
+              styles.scannerArrow,
+              { color: colors.scannerTitle },
+            ]}
+          >
+            →
+          </Text>
         </Pressable>
 
         <View style={styles.filters}>
@@ -298,7 +382,9 @@ export default function TransactionsScreen() {
               <Text
                 style={[
                   styles.filterText,
-                  { color: filter === item ? "#FFFFFF" : colors.muted },
+                  {
+                    color: filter === item ? "#FFFFFF" : colors.muted,
+                  },
                 ]}
               >
                 {item}
@@ -308,7 +394,9 @@ export default function TransactionsScreen() {
         </View>
 
         <Text style={[styles.sectionTitle, { color: colors.text }]}>
-          {period === "Daily" ? "Today's Activity" : "This Month's Activity"}
+          {period === "Daily"
+            ? "Today's Activity"
+            : "This Month's Activity"}
         </Text>
 
         {loading ? (
@@ -331,7 +419,10 @@ export default function TransactionsScreen() {
                 ]}
               >
                 <View
-                  style={[styles.iconBox, { backgroundColor: colors.iconBg }]}
+                  style={[
+                    styles.iconBox,
+                    { backgroundColor: colors.iconBg },
+                  ]}
                 >
                   <Text style={styles.icon}>
                     {item.type === "income" ? "💰" : "💸"}
@@ -342,6 +433,7 @@ export default function TransactionsScreen() {
                   <Text style={[styles.name, { color: colors.text }]}>
                     {item.title}
                   </Text>
+
                   <Text style={[styles.meta, { color: colors.muted }]}>
                     {item.category} · {item.date}
                   </Text>
@@ -351,7 +443,10 @@ export default function TransactionsScreen() {
                   style={[
                     styles.amount,
                     {
-                      color: item.type === "income" ? colors.green : colors.red,
+                      color:
+                        item.type === "income"
+                          ? colors.green
+                          : colors.red,
                     },
                   ]}
                 >
@@ -377,7 +472,12 @@ export default function TransactionsScreen() {
         onRequestClose={closeModal}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+          <View
+            style={[
+              styles.modalContent,
+              { backgroundColor: colors.card },
+            ]}
+          >
             <Text style={[styles.modalTitle, { color: colors.text }]}>
               Add Transaction
             </Text>
@@ -385,6 +485,7 @@ export default function TransactionsScreen() {
             <Text style={[styles.inputLabel, { color: colors.muted }]}>
               Transaction title
             </Text>
+
             <TextInput
               value={title}
               onChangeText={setTitle}
@@ -403,6 +504,7 @@ export default function TransactionsScreen() {
             <Text style={[styles.inputLabel, { color: colors.muted }]}>
               Amount ({selectedCurrency.symbol})
             </Text>
+
             <TextInput
               value={amount}
               onChangeText={setAmount}
@@ -422,6 +524,7 @@ export default function TransactionsScreen() {
             <Text style={[styles.inputLabel, { color: colors.muted }]}>
               Transaction type
             </Text>
+
             <View style={styles.choiceRow}>
               {(["income", "expense"] as const).map((item) => (
                 <Pressable
@@ -455,6 +558,7 @@ export default function TransactionsScreen() {
             <Text style={[styles.inputLabel, { color: colors.muted }]}>
               Category
             </Text>
+
             <View style={styles.categoryList}>
               {categories.map((item) => (
                 <Pressable
@@ -471,7 +575,8 @@ export default function TransactionsScreen() {
                 >
                   <Text
                     style={{
-                      color: category === item ? "#FFFFFF" : colors.text,
+                      color:
+                        category === item ? "#FFFFFF" : colors.text,
                       fontWeight: "600",
                     }}
                   >
@@ -484,12 +589,17 @@ export default function TransactionsScreen() {
             <Pressable
               disabled={saving}
               onPress={saveTransaction}
-              style={[styles.saveButton, { backgroundColor: colors.activeBg }]}
+              style={[
+                styles.saveButton,
+                { backgroundColor: colors.activeBg },
+              ]}
             >
               {saving ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.saveButtonText}>Save Transaction</Text>
+                <Text style={styles.saveButtonText}>
+                  Save Transaction
+                </Text>
               )}
             </Pressable>
 
@@ -506,24 +616,39 @@ export default function TransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  container: { padding: 20, paddingBottom: 35 },
+  safeArea: {
+    flex: 1,
+  },
+
+  container: {
+    padding: 20,
+    paddingBottom: 35,
+  },
+
   subtitle: {
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 1.5,
   },
+
   title: {
     fontSize: 28,
     fontWeight: "800",
     marginTop: 7,
   },
+
   description: {
     fontSize: 13,
     marginTop: 7,
     marginBottom: 22,
   },
-  periodRow: { flexDirection: "row", gap: 10, marginBottom: 16 },
+
+  periodRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 16,
+  },
+
   periodButton: {
     flex: 1,
     alignItems: "center",
@@ -531,40 +656,110 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
   },
-  summaryRow: { flexDirection: "row", gap: 12 },
+
+  summaryRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+
   summaryCard: {
     flex: 1,
     padding: 17,
     borderRadius: 20,
     borderWidth: 1,
   },
-  label: { fontSize: 10, fontWeight: "700" },
-  summaryAmount: { fontSize: 16, fontWeight: "800", marginTop: 9 },
+
+  label: {
+    fontSize: 10,
+    fontWeight: "700",
+  },
+
+  summaryAmount: {
+    fontSize: 16,
+    fontWeight: "800",
+    marginTop: 9,
+  },
+
   addButton: {
     padding: 15,
     borderRadius: 16,
     alignItems: "center",
     marginTop: 20,
   },
-  addButtonText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
+
+  addButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+    fontSize: 14,
+  },
+
+  scannerButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 15,
+    borderRadius: 18,
+    marginTop: 14,
+    marginBottom: 5,
+    gap: 12,
+  },
+
+  scannerIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 15,
+    backgroundColor: "rgba(255,255,255,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  scannerIcon: {
+    fontSize: 27,
+  },
+
+  scannerInfo: {
+    flex: 1,
+  },
+
+  scannerTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+  },
+
+  scannerDescription: {
+    fontSize: 11,
+    marginTop: 5,
+    lineHeight: 16,
+  },
+
+  scannerArrow: {
+    fontSize: 24,
+    fontWeight: "700",
+  },
+
   filters: {
     flexDirection: "row",
     gap: 10,
     marginTop: 25,
     marginBottom: 25,
   },
+
   filterButton: {
     paddingVertical: 10,
     paddingHorizontal: 22,
     borderRadius: 20,
     borderWidth: 1,
   },
-  filterText: { fontWeight: "700" },
+
+  filterText: {
+    fontWeight: "700",
+  },
+
   sectionTitle: {
     fontSize: 18,
     fontWeight: "800",
     marginBottom: 14,
   },
+
   transaction: {
     flexDirection: "row",
     alignItems: "center",
@@ -573,6 +768,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderWidth: 1,
   },
+
   iconBox: {
     width: 44,
     height: 44,
@@ -580,41 +776,74 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  icon: { fontSize: 21 },
-  details: { flex: 1, marginLeft: 12 },
-  name: { fontWeight: "700", fontSize: 14 },
-  meta: { fontSize: 11, marginTop: 5 },
-  amount: { fontSize: 12, fontWeight: "800" },
-  empty: { textAlign: "center", padding: 30 },
+
+  icon: {
+    fontSize: 21,
+  },
+
+  details: {
+    flex: 1,
+    marginLeft: 12,
+  },
+
+  name: {
+    fontWeight: "700",
+    fontSize: 14,
+  },
+
+  meta: {
+    fontSize: 11,
+    marginTop: 5,
+  },
+
+  amount: {
+    fontSize: 12,
+    fontWeight: "800",
+  },
+
+  empty: {
+    textAlign: "center",
+    padding: 30,
+  },
+
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.55)",
     justifyContent: "center",
     padding: 20,
   },
+
   modalContent: {
     borderRadius: 24,
     padding: 22,
     maxHeight: "90%",
   },
+
   modalTitle: {
     fontSize: 22,
     fontWeight: "800",
     marginBottom: 18,
   },
+
   inputLabel: {
     fontSize: 12,
     fontWeight: "700",
     marginBottom: 7,
     marginTop: 10,
   },
+
   input: {
     borderWidth: 1,
     borderRadius: 12,
     padding: 13,
     fontSize: 14,
   },
-  choiceRow: { flexDirection: "row", gap: 10 },
+
+  choiceRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+
   choiceButton: {
     flex: 1,
     alignItems: "center",
@@ -622,24 +851,32 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
   },
+
   categoryList: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
   },
+
   categoryButton: {
     paddingVertical: 9,
     paddingHorizontal: 12,
     borderRadius: 20,
     borderWidth: 1,
   },
+
   saveButton: {
     padding: 15,
     borderRadius: 14,
     alignItems: "center",
     marginTop: 22,
   },
-  saveButtonText: { color: "#FFFFFF", fontWeight: "800" },
+
+  saveButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+  },
+
   cancelText: {
     textAlign: "center",
     fontWeight: "700",

@@ -1,36 +1,23 @@
-
+import { usePathname, useRouter } from "expo-router";
 import {
-  Tabs,
   TabList,
-  TabTrigger,
+  Tabs,
   TabSlot,
+  TabTrigger,
   TabTriggerSlotProps,
 } from "expo-router/ui";
 import { SymbolView } from "expo-symbols";
-import { usePathname, useRouter } from "expo-router";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import {
   Gesture,
   GestureDetector,
   GestureHandlerRootView,
 } from "react-native-gesture-handler";
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppTheme } from "@/context/ThemeContext";
 
-const pages = [
-  "/",
-  "/transactions",
-  "/budget",
-  "/reports",
-  "/profile",
-];
+const pages = ["/(tabs)", "/transactions", "/budget", "/reports", "/profile"];
 
 type NavButtonProps = TabTriggerSlotProps & {
   label: string;
@@ -38,12 +25,7 @@ type NavButtonProps = TabTriggerSlotProps & {
   isFocused?: boolean;
 };
 
-function NavButton({
-  label,
-  icon,
-  isFocused,
-  ...props
-}: NavButtonProps) {
+function NavButton({ label, icon, isFocused, ...props }: NavButtonProps) {
   const { isDark } = useAppTheme();
 
   const activeColor = isDark ? "#27C989" : "#16A36A";
@@ -55,10 +37,7 @@ function NavButton({
   return (
     <Pressable
       {...buttonProps}
-      style={({ pressed }) => [
-        styles.navButton,
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.navButton, pressed && styles.pressed]}
     >
       <View
         style={[
@@ -98,7 +77,11 @@ export default function AppTabs() {
 
   const currentIndex = Math.max(
     0,
-    pages.indexOf(pathname),
+    pages.findIndex((page, index) =>
+      index === 0
+        ? pathname === "/" || pathname === "/(tabs)"
+        : pathname === page,
+    ),
   );
 
   const swipeGesture = Gesture.Pan()
@@ -116,10 +99,7 @@ export default function AppTabs() {
 
       if (event.translationX < 0 && currentIndex < pages.length - 1) {
         router.navigate(pages[currentIndex + 1] as any);
-      } else if (
-        event.translationX > 0 &&
-        currentIndex > 0
-      ) {
+      } else if (event.translationX > 0 && currentIndex > 0) {
         router.navigate(pages[currentIndex - 1] as any);
       }
     });
@@ -146,7 +126,7 @@ export default function AppTabs() {
             },
           ]}
         >
-          <TabTrigger name="home" href="/" asChild>
+          <TabTrigger name="home" href="/(tabs)" asChild>
             <NavButton
               label="Home"
               icon={{
